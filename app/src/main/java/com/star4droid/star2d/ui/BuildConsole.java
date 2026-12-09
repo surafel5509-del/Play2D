@@ -5,6 +5,7 @@ import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -32,12 +33,14 @@ public class BuildConsole extends LinearLayout {
     private Opener opener;
     private Runnable onVisibilityChange;
     private String extraText;
+    private boolean docked;
 
     public BuildConsole(Context c) {
         super(c);
         setOrientation(VERTICAL);
         setBackground(Ui.rounded(Ui.SURFACE, Ui.dp(c, 14), Ui.BORDER, Ui.dp(c, 1)));
         setElevation(Ui.dp(c, 12));
+        setClipToPadding(false);
         setVisibility(GONE);
         setClickable(true); // swallow touches so they don't reach the canvas below
 
@@ -52,6 +55,11 @@ public class BuildConsole extends LinearLayout {
             String t = allText();
             if (!t.isEmpty()) Dialogs.copy(getContext(), t);
         }));
+        // a real grip: each tap gives the list more room (phones have no drag handles for panels)
+        ImageView grow = Ui.iconButton(c, R.drawable.ic_s2_expand_less, Tr.t("console_grow", "Grow / shrink"), null);
+        grow.setOnClickListener(v -> setHeightPx(getHeight() >= Ui.usableHeight(c) - Ui.dp(c, 200)
+                ? Ui.dp(c, 160) : getHeight() + Ui.dp(c, 120)));
+        head.addView(grow);
         head.addView(new View(c), new LinearLayout.LayoutParams(Ui.dp(c, 6), 1));
         head.addView(Ui.button(c, 0, Tr.t("console_clear", "Clear"), false, v -> clear()));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(Ui.dp(c, 6), 1);
@@ -111,9 +119,45 @@ public class BuildConsole extends LinearLayout {
     }
 
     public void reveal() {
+        if (docked) return; // the dock shows the console itself (its tab is open or not)
         setVisibility(VISIBLE);
         scroll.post(() -> scroll.scrollTo(0, 0));
         if (onVisibilityChange != null) onVisibilityChange.run();
+    }
+
+    /**
+     * Docked in the dock (fills its panel) or floating over the bottom of the work area.
+     * "Docked" is only true while the dock actually holds this view (it then takes it over): a flag alone would
+     * make the dock's tab look empty and drop the console, so the caller passes what its tab shows.
+     */
+    public void setDocked(boolean docked) {
+        boolean real = docked && getParent() != null && !(getParent() instanceof android.widget.FrameLayout);
+        if (this.docked == real) return;
+        this.docked = real;
+        android.view.ViewGroup.LayoutParams lp = getLayoutParams();
+        if (lp != null) {
+            lp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+            lp.height = real ? android.view.ViewGroup.LayoutParams.MATCH_PARENT : Ui.dp(getContext(), 200);
+            setLayoutParams(lp);
+        }
+        if (real) setVisibility(VISIBLE);
+    }
+
+    public boolean isDocked() {
+        return docked;
+    }
+
+    /** Grows (or shrinks) the console: dragged by its top edge / the grip button on touch screens. */
+    public void setHeightPx(int h) {
+        if (!(getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams)) return;
+        android.view.ViewGroup.LayoutParams lp = getLayoutParams();
+        int max = Math.max(Ui.dp(getContext(), 160), Ui.usableHeight(getContext()) - Ui.dp(getContext(), 140));
+        lp.height = Math.max(Ui.dp(getContext(), 140), Math.min(max, h));
+        setLayoutParams(lp);
+    }
+
+    public boolean isOpen() {
+        return getVisibility() == VISIBLE;
     }
 
     public void hide() {

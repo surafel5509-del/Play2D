@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Primary (accent) button: same radius and weight as the editor's primary button. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_pressed="true"><shape><solid android:color="@color/home_accent_dark" /><corners android:radius="4dp" /></shape></item>
-    <item><shape><solid android:color="@color/home_accent" /><corners android:radius="4dp" /></shape></item>
+    <item android:state_pressed="true">
+        <shape>
+            <solid android:color="@color/home_accent_dark" />
+            <corners android:radius="6dp" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <solid android:color="@color/home_accent" />
+            <corners android:radius="6dp" />
+        </shape>
+    </item>
 </selector>

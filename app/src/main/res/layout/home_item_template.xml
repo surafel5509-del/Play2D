@@ -1,71 +1,98 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Template card of the home screen: a real preview of the example's first scene (or its letter tile),
+  the name, its category tag, a short description and the Create button.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginTop="12dp"
     android:background="@drawable/home_card_bg"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="12dp">
 
+    <!-- preview -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="132dp"
+        android:background="@drawable/s2_surface">
+
+        <TextView
+            android:id="@+id/template_tile"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/home_icon_box"
+            android:gravity="center"
+            android:textColor="@color/s2_text_3"
+            android:textSize="34sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/template_icon"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:contentDescription="@string/ui_preview" />
+
+        <ImageView
+            android:id="@+id/template_kind"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="6dp"
+            android:padding="2dp"
+            android:src="@drawable/ic_s2_square"
+            android:contentDescription="@string/ui_scene_type" />
+    </FrameLayout>
+
+    <!-- name + category -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="top"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
-            android:layout_width="30dp"
-            android:layout_height="30dp"
-            android:background="@drawable/home_icon_box"
-            android:gravity="center"
-            android:text="🎮"
-            android:textSize="14sp" />
-
-        <LinearLayout
+            android:id="@+id/template_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="@color/s2_text"
+            android:textSize="16sp"
+            android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/template_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:textColor="@color/home_text"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/template_tag"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/home_tag_bg"
-                android:paddingStart="7dp"
-                android:paddingTop="2dp"
-                android:paddingEnd="7dp"
-                android:paddingBottom="2dp"
-                android:textColor="@color/home_accent"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+        <TextView
+            android:id="@+id/template_tag"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/s2_chip"
+            android:paddingStart="7dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="2dp"
+            android:textColor="@color/s2_accent_text"
+            android:textSize="11sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/template_desc"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:textColor="@color/home_text_secondary"
-        android:textSize="14sp" />
+        android:layout_marginTop="6dp"
+        android:maxLines="4"
+        android:ellipsize="end"
+        android:textColor="@color/s2_text_2"
+        android:textSize="13sp" />
 
     <TextView
         android:id="@+id/template_use"
         style="@style/HomeButton.Primary"
         android:layout_gravity="end"
-        android:layout_marginTop="12dp"
-        android:text="+ Use Template" />
+        android:layout_marginTop="10dp"
+        android:text="@string/home_use_template" />
 </LinearLayout>

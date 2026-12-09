@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Project row: charcoal surface, accent-free press state, hairline separator at the bottom. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_pressed="true"><shape><solid android:color="#FF262626" /></shape></item>
+    <item android:state_pressed="true">
+        <shape><solid android:color="@color/home_tab_selected" /></shape>
+    </item>
     <item>
         <layer-list>
             <item><shape><solid android:color="@color/home_border" /></shape></item>
-            <item android:bottom="1dp"><shape><solid android:color="@color/home_input" /></shape></item>
+            <item android:bottom="1dp">
+                <shape><solid android:color="@color/home_surface" /></shape>
+            </item>
         </layer-list>
     </item>
 </selector>

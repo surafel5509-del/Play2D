@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Collapsible section header background in the inspector. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/s2_surface_2" />
+    <corners android:radius="@dimen/s2_radius_sm" />
+</shape>

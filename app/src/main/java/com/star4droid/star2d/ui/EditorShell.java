@@ -47,6 +47,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     /** Things only the activity can do. */
     public interface Host {
         void openJava(String path);
+        /** Build & export the currently open project to an APK (delegates to the activity's export flow). */
+        default void exportProject(java.io.File dir) {}
         /** Import files (system picker) into a folder, then call done. */
         void importFiles(String targetDir, Runnable done);
         /** Copy a whole folder chosen by the user (with its sub folders) into targetDir/<folder name>, then run done. */
@@ -77,17 +79,24 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public final AddItemPanel addItem;
     public final com.star4droid.star2d.ui.panels.RemotePanel remote;
     public final com.star4droid.star2d.ui.panels.AiHubPanel aiHub;
+    /** The build console, reachable as a dock tab too (see ConsolePanel). */
+    public final com.star4droid.star2d.ui.panels.ConsolePanel consolePanel;
     private RemoteOverlay remoteOverlay;
     /** Dimming layers over the editing bars; shown while an AI works (see applyRemoteLock). */
     private final ArrayList<View> shields = new ArrayList<>();
     private final com.star4droid.star2d.remote.RemoteSession.Listener sessionListener = this::applyRemoteLock;
 
     private ImageView undoBtn, redoBtn, lockBtn;
+    private ImageView playBtn, pauseBtn, stopBtn, tabsBtn;
+    /** Scene-view strip (zoom / grid / snap), docked at the top edge of the canvas in landscape. */
+    private LinearLayout sceneViewBar, zoomGroup;
+    private ImageView gridBtn, snapBtn;
+    private boolean gamePaused;
     private final ArrayList<ImageView> toolButtons = new ArrayList<>();
     private final ArrayList<ImageView> railButtons = new ArrayList<>();
     private final ArrayList<PanelHost.Panel> railPanels = new ArrayList<>();
     private LinearLayout tabsRow, axisGroup;
-    private TextView titleView, indexingChip;
+    private TextView titleView, projectView, indexingChip;
     private String tool = "grid", axis = "none";
     private boolean playing = false, projectOpen = false;
     /** A full-screen LibGDX tool (the font editor) is open: the whole shell is hidden meanwhile, closer = what the Back key calls. */
@@ -126,6 +135,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         panels = new PanelHost(activity); // the dock: placed by build() next to the canvas
         panels.setOnVisibilityChanged(this::updateRailSelection);
         panels.setOnLayoutChanged(this::applyDock);
+        panels.setOnTabsChanged(() -> {
+            // the tabbed workspace survives a restart (Reset layout clears it), and the console
+            // follows its tab: docked while the tab is open, floating over the work area otherwise
+            rememberWorkspace();
+            syncConsoleDock();
+        });
 
         elements = new ElementsPanel(this);
         properties = new PropertiesPanel(this);
@@ -140,7 +155,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         addItem = new AddItemPanel(this);
         remote = new com.star4droid.star2d.ui.panels.RemotePanel(this);
         aiHub = new com.star4droid.star2d.ui.panels.AiHubPanel(this, remote, ai);
-        panels.setNavigator(java.util.Arrays.asList(elements, properties, events, joints, variables, timeline, files, aiHub, git, settings),
+        consolePanel = new com.star4droid.star2d.ui.panels.ConsolePanel(this);
+        panels.setNavigator(java.util.Arrays.asList(elements, properties, events, joints, variables, timeline, files, aiHub, git, settings, consolePanel),
                 p -> { if (com.star4droid.star2d.remote.RemoteSession.isLocked() && p != files && p != aiHub) togglePanel(p); else panels.show(p); });
         panels.setTransient(addItem);
         com.star4droid.star2d.remote.RemoteSession.addListener(sessionListener);
@@ -157,8 +173,115 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         TestApp.nativeHooks = this;
         setVisibility(GONE);
         build();
-        // the dock starts with the elements list and the properties, like the replica
+        // the dock starts with the elements list and the properties (or the tabs the user left open)
+        restoreWorkspace();
+    }
+
+    /** Panels by saved key, for restoring the workspace remembered in the preferences. */
+    private PanelHost.Panel panelByKey(String key) {
+        if (key == null || key.isEmpty()) return null;
+        for (PanelHost.Panel p : new PanelHost.Panel[]{elements, properties, events, joints, variables, timeline,
+                files, aiHub, git, settings, consolePanel})
+            if (PanelHost.key(p).equals(key)) return p;
+        return null;
+    }
+
+    /** Opens the tabs left open the last time (Elements + Properties the first time). */
+    private void restoreWorkspace() {
+        java.util.ArrayList<PanelHost.Panel> open = new java.util.ArrayList<>();
+        try {
+            String saved = Ui.prefs(activity).getString(PanelHost.PREF_TABS, null);
+            if (saved != null)
+                for (String k : saved.split(",")) {
+                    PanelHost.Panel p = panelByKey(k);
+                    if (p != null && !open.contains(p)) open.add(p);
+                }
+        } catch (Throwable ignored) {
+        }
+        if (open.isEmpty()) open.add(elements);
+        if (open.size() == 1 && open.get(0) == elements) open.add(properties);
+        panels.openTabs(open.toArray(new PanelHost.Panel[0]));
+        String cur = null;
+        try {
+            cur = Ui.prefs(activity).getString(PanelHost.PREF_CURRENT, null);
+        } catch (Throwable ignored) {
+        }
+        PanelHost.Panel want = panelByKey(cur);
+        if (want != null && open.contains(want) && want != panels.current()) panels.show(want);
+    }
+
+    /** Flips the landscape workspace between "dock beside the canvas" and "dock under the canvas". */
+    public void toggleDockPosition() {
+        boolean bottom = !Ui.prefs(activity).getBoolean(PREF_DOCK_BOTTOM, false);
+        Ui.prefs(activity).edit().putBoolean(PREF_DOCK_BOTTOM, bottom).apply();
+        panels.setDockBottom(Ui.isLandscape(activity) && bottom);
+        if (bottom) panels.show(files); // the bottom workspace is the project browser
+        build();
+        Ui.toast(activity, bottom ? Tr.t("ui_dock_bottom_on", "Panels docked under the canvas")
+                : Tr.t("ui_dock_bottom_off", "Panels docked beside the canvas"));
+    }
+
+    /** The console view, for the dock tab (build once; the shell and the tab share the same instance). */
+    public com.star4droid.star2d.ui.BuildConsole buildConsoleView() {
+        return console;
+    }
+
+    /** True while the console lives in the dock: the floating copy over the work area stays away then. */
+    private boolean consoleDocked() {
+        return panels.tabKeys().contains(PanelHost.key(consolePanel));
+    }
+
+    /**
+     * The console is one view with two homes: a dock tab (Unity's Console panel) or a floating bar over the bottom
+     * of the work area. The dock takes the view when its tab is open; closing the tab gives it back to the shell.
+     */
+    private void syncConsoleDock() {
+        if (console == null) return;
+        boolean docked = consoleDocked();
+        if (docked) {
+            refreshConsoleButton();
+            return; // the Console tab takes the view over on its next show
+        }
+        ViewGroup parent = (ViewGroup) console.getParent();
+        if (parent != null && parent != this) parent.removeView(console); // only the tab owned it until now
+        if (parent != this) {
+            addView(console, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        }
+        console.setDocked(false);
+        refreshConsoleButton();
+    }
+
+    /** Errors button state: visible when the console has something (or is docked), selected while it is open. */
+    private void refreshConsoleButton() {
+        if (consoleBtn == null || console == null) return;
+        boolean docked = consoleDocked();
+        consoleBtn.setVisibility(console.count() > 0 || docked ? VISIBLE : GONE);
+        consoleBtn.setSelected(docked ? panels.isShowing(consolePanel) : console.isOpen());
+    }
+
+    /** Remembers the open tabs and the selected one (called by the dock whenever they change). */
+    private void rememberWorkspace() {
+        try {
+            Ui.prefs(activity).edit()
+                    .putString(PanelHost.PREF_TABS, android.text.TextUtils.join(",", panels.tabKeys()))
+                    .putString(PanelHost.PREF_CURRENT, panels.currentKey())
+                    .apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** "Reset layout": closes the extra tabs and puts the dock back to its default size. */
+    public void resetWorkspace() {
+        panels.resetSavedLayout();
+        for (PanelHost.Panel p : new PanelHost.Panel[]{events, joints, variables, timeline, files, aiHub, git, settings, consolePanel})
+            if (panels.tabKeys().contains(PanelHost.key(p))) panels.close(p);
         panels.openTabs(elements, properties);
+        rememberWorkspace();
+        panels.refreshLayout();
+        applyDock();
+        updateRailSelection();
+        Ui.toast(activity, Tr.t("ui_layout_reset", "Layout reset"));
     }
 
     /** Thin bar + label shown while a big scene is being created (see LibgdxEditor.loadChunked). */
@@ -239,19 +362,38 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             root.addView(shield(wrapScroll(c, tools, false), true), Ui.matchWrap());
         }   // (landscape: the scene tools are inside the top bar)
 
-        // work area: canvas in the middle, the tools bar, and the dock of panels (Unity-like tabs)
-        work = land ? Ui.row(c) : Ui.column(c);
+        // work area: canvas in the middle, the tools bar, and the dock of panels (Unity-like tabs).
+        // Landscape has two workspaces: the dock beside the canvas (Inspector on the right) or under it
+        // (a wide project browser along the bottom, like Unity's Project panel).
+        panels.setDockBottom(land && Ui.prefs(c).getBoolean(PREF_DOCK_BOTTOM, false));
+        work = land && !panels.isDockBottom() ? Ui.row(c) : Ui.column(c);
         root.addView(work, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         middle = new FrameLayout(c);
+        View sceneBar = buildSceneViewBar(c);
+        FrameLayout.LayoutParams sbLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(c, 38));
+        sbLp.gravity = land ? (Gravity.TOP | Gravity.END) : (Gravity.TOP | Gravity.START);
+        sbLp.topMargin = Ui.dp(c, 6);
+        sbLp.setMarginEnd(Ui.dp(c, 8));
+        sbLp.setMarginStart(Ui.dp(c, 8));
+        middle.addView(sceneBar, sbLp);
         if (land) {
             // tools in a docked column at the side of the canvas
             LinearLayout tools = buildTools(c, true);
             View vt = shield(wrapScroll(c, tools, true), false);
             vt.setBackgroundColor(0xF5181A1E);
             toolsBarView = vt;
-            work.addView(vt, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            work.addView(middle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-            work.addView(panels, panels.dockParams());
+            if (panels.isDockBottom()) {
+                // the canvas keeps the full width, the dock runs under it
+                LinearLayout top = Ui.row(c);
+                top.addView(vt, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                top.addView(middle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+                work.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                work.addView(panels, panels.dockParams());
+            } else {
+                work.addView(vt, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                work.addView(middle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+                work.addView(panels, panels.dockParams());
+            }
         } else {
             work.addView(middle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             View tb = shield(wrapScroll(c, buildTools(c, false), false), true);
@@ -275,6 +417,9 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         panels.refreshLayout();
         applyDock();
         refreshTabs();
+        paintTransport();
+        paintSceneViewBar();
+        syncConsoleDock();
         updateToolSelection();
         updateRailSelection();
         refreshUndoRedo();
@@ -365,7 +510,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
     private LinearLayout bar(Context c) {
         LinearLayout b = Ui.row(c);
-        b.setBackgroundColor(0xF0181A1E);
+        b.setBackground(Ui.rounded(0xF0181A1E, 0f, 0xFF2E343C, Math.max(1, Ui.dp(c, 1))));
         b.setPadding(Ui.dp(c, 4), Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3));
         b.setClickable(true);
         return b;
@@ -379,10 +524,17 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         top.addView(back);
 
         LinearLayout titleBox = Ui.column(c);
-        titleBox.setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 6), 0);
+        titleBox.setPadding(Ui.dp(c, 8), 0, Ui.dp(c, 8), 0);
+        titleBox.setGravity(Gravity.CENTER_VERTICAL);
+        // project name (muted) above the scene name — mirrors the Unity-style "Project / Scene" breadcrumb
+        projectView = Ui.text(c, "", 11, Ui.TEXT_3);
+        projectView.setMaxLines(1);
+        projectView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titleBox.addView(projectView);
         titleView = Ui.text(c, "", 15, Ui.TEXT);
         titleView.setTypeface(Typeface.DEFAULT_BOLD);
         titleView.setMaxLines(1);
+        titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleBox.addView(titleView);
         if (pm) {
             titleView.setTextColor(PrefabUi.COLOR);
@@ -422,14 +574,59 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         Tut.tag(save, "top:save");
         top.addView(save);
 
-        // Play: accent pill
-        ImageView play = EdIcons.button(c, R.drawable.ic_s2_play, Tr.t("ui_play", "Play"), v -> play());
-        play.setBackground(Ui.ripple(Ui.SUCCESS, Ui.dp(c, 10)));
-        LinearLayout.LayoutParams plp = (LinearLayout.LayoutParams) play.getLayoutParams();
-        plp.setMargins(Ui.dp(c, 4), 0, Ui.dp(c, 4), 0);
-        Tut.tag(play, "top:play");
-        top.addView(play);
+        // Play / Pause / Stop: one recognizable transport cluster (Pause and Stop only while a game runs)
+        LinearLayout transport = Ui.row(c);
+        transport.setGravity(Gravity.CENTER_VERTICAL);
+        playBtn = EdIcons.button(c, R.drawable.ic_s2_play, Tr.t("ui_play", "Play"), v -> play());
+        playBtn.setBackground(Ui.ripple(0x334CAF50, Ui.dp(c, 10)));
+        playBtn.setImageTintList(ColorStateList.valueOf(Ui.SUCCESS));
+        Tut.tag(playBtn, "top:play");
+        transport.addView(playBtn, iconSlot(c));
+        pauseBtn = EdIcons.button(c, R.drawable.ic_s2_pause, Tr.t("ui_pause", "Pause"), v -> togglePause());
+        Tut.tag(pauseBtn, "top:pause");
+        transport.addView(pauseBtn, iconSlot(c));
+        stopBtn = EdIcons.button(c, R.drawable.ic_s2_stop, Tr.t("ui_stop", "Stop"), v -> stopGame());
+        stopBtn.setImageTintList(ColorStateList.valueOf(0xFFFF8A80));
+        Tut.tag(stopBtn, "top:stop");
+        transport.addView(stopBtn, iconSlot(c));
+        top.addView(transport, Ui.margins(Ui.matchWrap(), c, 4, 0, 4, 0));
+        // Main menu (overflow): project / editor actions that don't need a dedicated toolbar slot
+        ImageView menu = EdIcons.button(c, R.drawable.ic_s2_more, Tr.t("main_menu", "Menu"), v -> showMainMenu(v));
+        Tut.tag(menu, "top:menu");
+        LinearLayout.LayoutParams mlp = (LinearLayout.LayoutParams) menu.getLayoutParams();
+        mlp.setMargins(Ui.dp(c, 4), 0, 0, 0);
+        top.addView(menu);
         return top;
+    }
+
+    private LinearLayout.LayoutParams iconSlot(Context c) {
+        return new LinearLayout.LayoutParams(Ui.dp(c, Ui.buttonDp(c)), Ui.dp(c, Ui.buttonDp(c)));
+    }
+
+    /** Overflow "main menu" — only real, wired actions (no placeholder items). */
+    private void showMainMenu(View anchor) {
+        IconMenu m = new IconMenu(activity);
+        m.add(R.drawable.ic_s2_export, Ui.ACCENT, Tr.t("build_export", "Build & export"), () -> {
+            if (host == null) return;
+            Bridge.query(() -> Bridge.editor().getProject().getPath(), path -> {
+                if (path != null && !path.isEmpty()) host.exportProject(new java.io.File(path));
+            });
+        });
+        m.add(R.drawable.ic_s2_settings, Ui.ACCENT, Tr.t("settings", "Editor settings"), () -> panels.show(settings));
+        m.add(R.drawable.ic_s2_drag_handle, Ui.TEXT_2, Ui.prefs(activity).getBoolean(PREF_DOCK_BOTTOM, false)
+                ? Tr.t("ui_dock_side", "Dock panels on the side") : Tr.t("ui_dock_below", "Dock panels below the canvas"),
+                this::toggleDockPosition);
+        if (panels.hasSavedLayout())
+            m.add(R.drawable.ic_s2_view_grid, Ui.TEXT_2, Tr.t("ui_reset_layout", "Reset layout"), this::resetWorkspace);
+        m.add(R.drawable.ic_s2_help, Ui.TEXT_2, Tr.t("ui_help", "Help & shortcuts"), () -> Help.show(activity));
+        m.add(R.drawable.ic_s2_ai, Ui.ACCENT, Tr.t("ai_assistant", "AI assistant"), () -> showAiApi());
+        m.divider();
+        m.add(R.drawable.ic_s2_star, Ui.TEXT_2, Tr.t("support_dev", "Support the developer"), () -> {
+            Runnable d = Bridge.app() != null ? Bridge.app().openDonate : null;
+            if (d != null) d.run();
+        });
+        m.add(R.drawable.ic_s2_close, 0xFFFF8A80, Tr.t("close_project", "Close project"), () -> exitProject());
+        m.show(anchor);
     }
 
     /** Scene tools as icon buttons: color, lights, orientation, logs, settings, help. */
@@ -535,8 +732,9 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private LinearLayout buildTools(Context c, boolean vertical) {
         LinearLayout t = vertical ? Ui.column(c) : Ui.row(c);
         if (vertical) {
-            t.setBackground(Ui.rounded(0xE6181A1E, Ui.dp(c, 12), Ui.BORDER, 1));
-            t.setPadding(Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3), Ui.dp(c, 4));
+            // a docked tool strip: its own charcoal face and a hairline toward the canvas (no floating card)
+            t.setBackground(Ui.rounded(0xF5181A1E, 0f, 0xFF2E343C, Math.max(1, Ui.dp(c, 1))));
+            t.setPadding(Ui.dp(c, 3), Ui.dp(c, 6), Ui.dp(c, 3), Ui.dp(c, 6));
         } else {
             t.setBackgroundColor(0xF0181A1E);
             t.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), Ui.dp(c, 6));
@@ -602,11 +800,16 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         refresh3DButtons();
         // build errors: only there when the last build failed; opens / closes the console
         consoleBtn = EdIcons.button(c, R.drawable.ic_s2_bug, Tr.t("console_title", "Errors"), v -> {
-            if (console.getVisibility() == VISIBLE) console.hide();
+            if (consoleDocked()) panels.toggle(consolePanel);
+            else if (console.getVisibility() == VISIBLE) console.hide();
             else console.reveal();
+            refreshConsoleButton();
         });
         consoleBtn.setImageTintList(ColorStateList.valueOf(0xFFFF8A80));
         t.addView(consoleBtn);
+        // one tab per tool: marks the corners of the selected dock panel on the rail (Unity's window tabs)
+        if (tabsBtn == null) tabsBtn = EdIcons.button(c, R.drawable.ic_s2_console, Tr.t("ui_panels", "Panels"), v -> panels.addMenuAt(v));
+        t.addView(tabsBtn);
         updateConsoleChip();
         return t;
     }
@@ -693,6 +896,13 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private void updateRailSelection() {
         PanelHost.Panel cur = panels.current();
         for (int i = 0; i < railButtons.size(); i++) railButtons.get(i).setSelected(railPanels.get(i) == cur);
+        if (tabsBtn != null) {
+            tabsBtn.setSelected(cur != null);
+            tabsBtn.setAlpha(panels.getVisibility() == VISIBLE ? 1f : 0.5f);
+            String key = cur == null ? "" : PanelHost.key(cur);
+            tabsBtn.setContentDescription(Tr.t("ui_panels", "Panels") + (key.isEmpty() ? "" : ": " + cur.title()));
+        }
+        if (consoleBtn != null) refreshConsoleButton();
     }
 
     public void togglePanel(PanelHost.Panel p) {
@@ -713,6 +923,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             return;
         }
         if (!Bridge.ready()) return;
+        // show the project name as a breadcrumb above the scene name
+        Bridge.query(() -> {
+            String p = Bridge.editor().getProject().getPath();
+            int s = p.lastIndexOf('/');
+            return s >= 0 && s + 1 < p.length() ? p.substring(s + 1) : p;
+        }, name -> { if (projectView != null) projectView.setText(name); });
         Bridge.query(() -> {
             String cur = Bridge.app().getEditor().getScene();
             if (com.star4droid.star2d.prefab.PrefabStore.isTempScene(cur)) {
@@ -864,6 +1080,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         }
         prefabBusy = true;
         panels.hide();
+        console.hide(); // the prefab editor has no build result of its own
         Ui.toast(activity, Tr.t("prefab_opening", "Opening prefab…"));
         Bridge.gl(() -> {
             try {
@@ -1072,6 +1289,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             return;
         }
         panels.hide();
+        console.hide(); // the result of the build shows in the play dialog, then in the console
+
         Context c = activity;
         LinearLayout box = Ui.column(c);
         box.setPadding(Ui.dp(c, 20), Ui.dp(c, 16), Ui.dp(c, 20), Ui.dp(c, 8));
@@ -1094,10 +1313,173 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         Bridge.gl(() -> Bridge.controls().actionPlay());
     }
 
+    /**
+     * Pause / resume the game that runs in the editor. StageImp.Pause() stops physics, animations, navigation and
+     * the 3D world, which is exactly what a pause means for a running game.
+     */
+    public void togglePause() {
+        if (playDialog != null) return; // still building: nothing to pause yet
+        Bridge.query(() -> {
+            com.star4droid.star2d.editor.TestApp app = Bridge.app();
+            return app == null ? null : app.getPlayingStage();
+        }, stage -> {
+            if (stage == null) {
+                Ui.toast(activity, Tr.t("ui_pause_none", "Nothing is running: press Play first"));
+                return;
+            }
+            Bridge.gl(() -> {
+                gamePaused = !gamePaused;
+                try {
+                    if (gamePaused) stage.Pause(); else stage.Resume();
+                } catch (Throwable ignored) {
+                }
+                Ui.ui(this::paintTransport);
+            });
+        });
+    }
+
+    /** Stop the running game and come back to the scene (same path as the Back key). */
+    public void stopGame() {
+        if (playDialog != null) return; // a build is running: nothing to stop
+        Bridge.query(() -> Bridge.app() != null && Bridge.app().isPlaying(), running -> {
+            if (!running) {
+                Ui.toast(activity, Tr.t("ui_pause_none", "Nothing is running: press Play first"));
+                return;
+            }
+            Bridge.gl(() -> Bridge.app().play(null));
+        });
+    }
+
+    /** Play / Pause / Stop reflect whether a game runs and whether it is paused. */
+    private void paintTransport() {
+        boolean running = playing;
+        if (playBtn != null) playBtn.setVisibility(running ? GONE : VISIBLE);
+        if (pauseBtn != null) {
+            pauseBtn.setVisibility(running ? VISIBLE : GONE);
+            EdIcons.set(pauseBtn, gamePaused ? R.drawable.ic_s2_play_arrow : R.drawable.ic_s2_pause, Ui.TEXT);
+            pauseBtn.setSelected(gamePaused);
+        }
+        if (stopBtn != null) stopBtn.setVisibility(running ? VISIBLE : GONE);
+    }
+
+    // =============================================================== scene view strip
+
+    /** A compact strip of scene-view controls (zoom, grid, snap) over the top edge of the canvas. */
+    private View buildSceneViewBar(Context c) {
+        sceneViewBar = Ui.row(c);
+        sceneViewBar.setGravity(Gravity.CENTER_VERTICAL);
+        sceneViewBar.setBackground(Ui.rounded(0xE616181C, Ui.dp(c, 10), Ui.BORDER, 1));
+        sceneViewBar.setPadding(Ui.dp(c, 2), Ui.dp(c, 1), Ui.dp(c, 2), Ui.dp(c, 1));
+        sceneViewBar.setClickable(true);
+
+        ImageView out = EdIcons.button(c, R.drawable.ic_s2_zoom_out, Tr.t("ui_zoom_out", "Zoom out"), v -> zoomBy(1.2f));
+        ImageView in = EdIcons.button(c, R.drawable.ic_s2_zoom_in, Tr.t("ui_zoom_in", "Zoom in"), v -> zoomBy(1f / 1.2f));
+        ImageView fit = EdIcons.button(c, R.drawable.ic_s2_fit, Tr.t("ui_zoom_fit", "Fit the scene to the screen"), v -> zoomFit());
+        zoomGroup = Ui.row(c);
+        zoomGroup.addView(out, iconSlot(c));
+        zoomGroup.addView(fit, iconSlot(c));
+        zoomGroup.addView(in, iconSlot(c));
+        sceneViewBar.addView(zoomGroup);
+
+        gridBtn = EdIcons.button(c, R.drawable.ic_s2_grid, Tr.t("ui_grid", "Show / hide the grid"), v -> toggleGrid());
+        snapBtn = EdIcons.button(c, R.drawable.ic_s2_auto_fix, Tr.t("ui_snap", "Grid snapping"), v -> toggleSnap());
+        sceneViewBar.addView(gridBtn, iconSlot(c));
+        sceneViewBar.addView(snapBtn, iconSlot(c));
+        paintSceneViewBar();
+        return sceneViewBar;
+    }
+
+    private void zoomBy(float factor) {
+        Bridge.query(() -> {
+            com.star4droid.star2d.editor.LibgdxEditor ed = Bridge.editor();
+            return ed == null ? null : ed.getZoom();
+        }, zoom -> {
+            if (zoom == null) return;
+            float next = Math.max(0.02f, Math.min(8f, zoom * factor));
+            Bridge.gl(() -> Bridge.editor().setScale(next));
+        });
+    }
+
+    /** Fit the whole scene (the red logic frame) in the canvas area, never zooming past 1:1. */
+    private void zoomFit() {
+        if (middle == null || middle.getWidth() == 0) {
+            Bridge.gl(() -> Bridge.editor().setScale(1f));
+            return;
+        }
+        final int w = middle.getWidth(), h = middle.getHeight();
+        Bridge.query(() -> {
+            com.star4droid.star2d.editor.LibgdxEditor ed = Bridge.editor();
+            return ed == null ? null : new float[]{ed.getSceneWidth(), ed.getSceneHeight()};
+        }, size -> {
+            if (size == null) return;
+            float fit = Math.max(size[0] / (float) w, size[1] / (float) h);
+            final float zoom = Math.max(0.02f, Math.min(1f, fit * 1.06f));
+            Bridge.gl(() -> Bridge.editor().setScale(zoom));
+        });
+    }
+
+    private void toggleGrid() {
+        Bridge.query(() -> Bridge.editor().isShowingGrids(), show -> {
+            final boolean next = !show;
+            Bridge.gl(() -> Bridge.editor().showGrids(next));
+            Ui.prefs(activity).edit().putBoolean("editor_show_grid", next).apply();
+            if (gridBtn != null) gridBtn.setSelected(next);
+        });
+    }
+
+    private static final String PREF_SNAP = "editor_snap";
+    /** Landscape workspace: dock under the canvas (project browser) instead of beside it (inspector). */
+    private static final String PREF_DOCK_BOTTOM = "dock_bottom";
+
+    private void toggleSnap() {
+        boolean on = !Ui.prefs(activity).getBoolean(PREF_SNAP, false);
+        Ui.prefs(activity).edit().putBoolean(PREF_SNAP, on).apply();
+        applySnapToEditor();
+        if (snapBtn != null) snapBtn.setSelected(on);
+        Ui.toast(activity, on ? Tr.t("ui_snap_on", "Snapping to the grid") : Tr.t("ui_snap_off", "Free placement"));
+    }
+
+    /** Hands the snap step to the editor (0 = free placement). Called on build and on every scene load. */
+    private void applySnapToEditor() {
+        if (!Bridge.ready() || Bridge.editor() == null) return;
+        final boolean on = Ui.prefs(activity).getBoolean(PREF_SNAP, false);
+        final float step = Ui.prefs(activity).getFloat("editor_snap_step", 50f);
+        Bridge.gl(() -> {
+            com.star4droid.star2d.editor.LibgdxEditor ed = Bridge.editor();
+            if (ed != null) ed.setSnapStep(on ? Math.max(1f, step) : 0f);
+        });
+    }
+
+    /** Whether the open scene is a 3D one (the editor's 3D part exists). GL thread only. */
+    private static boolean editorIs3d() {
+        try {
+            return Bridge.editor() != null && Bridge.editor().get3D() != null;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Reflects the view state (grid / snap / zoom) on the strip after a rebuild or a scene change. */
+    private void paintSceneViewBar() {
+        if (gridBtn == null) return;
+        // the 3D view has no 2D grid: keep the strip to the zoom there
+        boolean has3d = Bridge.ready() && editorIs3d();
+        gridBtn.setVisibility(has3d ? GONE : VISIBLE);
+        snapBtn.setVisibility(has3d ? GONE : VISIBLE);
+        boolean gridOn = Ui.prefs(activity).getBoolean("editor_show_grid", true);
+        gridBtn.setSelected(gridOn);
+        snapBtn.setSelected(Ui.prefs(activity).getBoolean(PREF_SNAP, false));
+        if (Bridge.ready() && Bridge.editor() != null) {
+            Bridge.gl(() -> {
+                com.star4droid.star2d.editor.LibgdxEditor ed = Bridge.editor();
+                if (ed != null) ed.showGrids(gridOn);
+            });
+            applySnapToEditor();
+        }
+    }
+
     private void updateConsoleChip() {
-        if (consoleBtn == null) return;
-        consoleBtn.setVisibility(console.count() > 0 ? VISIBLE : GONE);
-        consoleBtn.setSelected(console.getVisibility() == VISIBLE);
+        refreshConsoleButton();
     }
 
     private void openError(com.star4droid.star2d.CodeEditor.smart.BuildError e) {
@@ -1201,6 +1583,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public void onPlayStateChanged(boolean isPlaying) {
         Ui.ui(() -> {
             playing = isPlaying;
+            if (!isPlaying) gamePaused = false;
+            paintTransport();
             if (playDialog != null && isPlaying) {
                 playDialog.dismiss();
                 playDialog = null;
@@ -1244,7 +1628,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
     @Override
     public void onScenesChanged() {
-        Ui.ui(this::refreshAll);
+        Ui.ui(() -> {
+            refreshAll();
+            // a new scene loads with the default grid: put the view strip's settings back on it
+            paintSceneViewBar();
+        });
     }
 
     @Override
@@ -1351,6 +1739,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public boolean isIndexing() { return indexing; }
     public boolean isBuilding() { return playDialog != null; }
 
+    /** Exposed as a method (overriding a view method of the same name with a wider type would force casts). */
+    public boolean isShellVisible() {
+        return super.getVisibility() == VISIBLE;
+    }
+
     /** Back key: close the panel first. Returns true when consumed. */
     public boolean onBack() {
         // a game is being played: Back returns to the editor (the shell is hidden while playing, so without this the activity closed the app)
@@ -1371,7 +1764,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             Bridge.gl(closer);
             return true;
         }
-        if (getVisibility() != VISIBLE) return false;
+        if (!isShellVisible()) return false;
         if (com.star4droid.star2d.ui.tutorial.Tutorial.onBack(activity)) return true;
         if (panels.current() != null) {
             if (panels.current() instanceof FilesPanel && files.goUp()) return true;

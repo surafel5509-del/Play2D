@@ -55,7 +55,10 @@ public class PanelHost extends LinearLayout {
     /** Shown alone when no tab is open: a large "+ Add tab" button in the middle of the bar. */
     private final LinearLayout emptyBar, emptyPill;
     private float sizePort = -1f, sizeLand = -1f; // remembered dock size (fraction of the screen)
-    private Runnable onVisibilityChanged, onLayoutChanged;
+    private Runnable onVisibilityChanged, onLayoutChanged, onTabsChanged;
+    /** Preference keys of the remembered workspace (dock size + open tabs), cleared by "Reset layout". */
+    static final String PREF_SIZE_LAND = "dock_size_land", PREF_SIZE_PORT = "dock_size_port",
+            PREF_TABS = "dock_open_tabs", PREF_CURRENT = "dock_current_tab";
     private java.util.List<Panel> navPanels = new java.util.ArrayList<>();
     private java.util.function.Consumer<Panel> navGo;
     /** Panels that close by themselves when they are done (the add-element sheet). */
@@ -171,7 +174,7 @@ public class PanelHost extends LinearLayout {
     /** Puts the parts in place for the orientation and the mode (normal / minimized / maximized). */
     private void relayoutChildren() {
         Context c = getContext();
-        boolean land = Ui.isLandscape(c);
+        boolean land = Ui.isLandscape(c) && !alongBottom();
         removeAllViews();
         // in landscape the parts sit in an inner column: take every part out of whatever holds it now
         for (View part : new View[]{grip, head, sub, body, sideScroll, emptyBar}) detach(part);
@@ -228,13 +231,24 @@ public class PanelHost extends LinearLayout {
     public LinearLayout.LayoutParams dockParams() {
         Context c = getContext();
         boolean land = Ui.isLandscape(c);
+        loadSizes();
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        if (tabs.isEmpty()) return land ? new LinearLayout.LayoutParams(Ui.dp(c, 96), ViewGroup.LayoutParams.MATCH_PARENT)
-                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 68));
-        if (max) return land ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        if (tabs.isEmpty()) {
+            if (!land) return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 68));
+            return dockBottom ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 72))
+                    : new LinearLayout.LayoutParams(Ui.dp(c, 96), ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+        if (max) return land && !dockBottom ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         if (land) {
-            if (min) return new LinearLayout.LayoutParams(Ui.dp(c, 46) + (tabs.isEmpty() ? 0 : Ui.dp(c, 12)), ViewGroup.LayoutParams.MATCH_PARENT);
+            if (min) return new LinearLayout.LayoutParams(dockBottom ? ViewGroup.LayoutParams.MATCH_PARENT : Ui.dp(c, 46) + (tabs.isEmpty() ? 0 : Ui.dp(c, 12)),
+                    dockBottom ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT);
+            if (dockBottom) {
+                // a project browser strip under the canvas: a third of the screen, never squeezing the canvas away
+                int h = sizeLand > 0 ? (int) (dm.heightPixels * sizeLand * 0.7f) : (int) (dm.heightPixels * 0.34f);
+                h = Math.max(Ui.dp(c, 132), Math.min(dm.heightPixels - Ui.dp(c, 168), h));
+                return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h);
+            }
             int w = (int) (dm.widthPixels * (sizeLand > 0 ? sizeLand : 0.4f));
             w = Math.max(Ui.dp(c, 220), Math.min(dm.widthPixels - Ui.dp(c, 160), w));
             return new LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.MATCH_PARENT);
@@ -249,6 +263,25 @@ public class PanelHost extends LinearLayout {
 
     /** The shell re-places the dock and the canvas when this runs (size, minimize, maximize, tabs opened or all closed). */
     public void setOnLayoutChanged(Runnable r) { onLayoutChanged = r; }
+
+    /** Landscape: put the dock under the canvas (true) or beside it (false). The shell re-places it. */
+    public void setDockBottom(boolean bottom) {
+        if (dockBottom == bottom) return;
+        dockBottom = bottom;
+        layoutChanged();
+    }
+
+    public boolean isDockBottom() {
+        return dockBottom;
+    }
+
+    /** The dock lies along the bottom edge (landscape, bottom mode): its grip is horizontal, its tabs on top. */
+    private boolean alongBottom() {
+        return dockBottom && Ui.isLandscape(getContext());
+    }
+
+    /** Called when the set of open tabs (or the selected one) changes, so the shell can remember the workspace. */
+    public void setOnTabsChanged(Runnable r) { onTabsChanged = r; }
 
     private void layoutChanged() {
         relayoutChildren();
@@ -287,6 +320,12 @@ public class PanelHost extends LinearLayout {
         refreshTabs();
         if (wasEmpty && !tabs.isEmpty()) { min = false; layoutChanged(); }
         if (getVisibility() != VISIBLE) { setVisibility(VISIBLE); layoutChanged(); }
+        tabsChanged();
+    }
+
+    /** Opens the "which panel" menu on any view of the editor (the tools bar has a Panels button too). */
+    public void addMenuAt(View anchor) {
+        addMenu(anchor);
     }
 
     private void addMenu(View anchor) {
@@ -332,6 +371,7 @@ public class PanelHost extends LinearLayout {
         if (getVisibility() != VISIBLE) setVisibility(VISIBLE);
         if (wasHidden) layoutChanged();
         if (onVisibilityChanged != null) onVisibilityChanged.run();
+        tabsChanged();
     }
 
     private void select(Panel p, boolean animate) {
@@ -376,7 +416,77 @@ public class PanelHost extends LinearLayout {
             layoutChanged();
         }
         if (onVisibilityChanged != null) onVisibilityChanged.run();
+        tabsChanged();
     }
+
+    private void tabsChanged() {
+        if (onTabsChanged != null) onTabsChanged.run();
+    }
+
+    // ---------------------------------------------------------------- remembered workspace
+
+    private boolean sizesLoaded;
+    /** Landscape only: the dock sits under the canvas (Unity's bottom project browser) instead of beside it. */
+    private boolean dockBottom;
+
+    /** Reads the remembered dock size once (the grip writes it back on release). */
+    private void loadSizes() {
+        if (sizesLoaded) return;
+        sizesLoaded = true;
+        try {
+            android.content.SharedPreferences p = Ui.prefs(getContext());
+            sizeLand = p.getFloat(PREF_SIZE_LAND, -1f);
+            sizePort = p.getFloat(PREF_SIZE_PORT, -1f);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Remembers the dock size the user dragged to, so the workspace opens the same way next time. */
+    private void saveSizes() {
+        try {
+            Ui.prefs(getContext()).edit().putFloat(PREF_SIZE_LAND, sizeLand).putFloat(PREF_SIZE_PORT, sizePort).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Identity of a panel in the saved workspace: its class name (stable across sessions). */
+    public static String key(Panel p) {
+        return p == null ? "" : p.getClass().getSimpleName();
+    }
+
+    /** The tabs open right now, as saved keys. */
+    public java.util.List<String> tabKeys() {
+        java.util.ArrayList<String> keys = new java.util.ArrayList<>();
+        for (Panel p : tabs) keys.add(key(p));
+        return keys;
+    }
+
+    /** Key of the selected tab (\"\" when none). */
+    public String currentKey() {
+        return key(current);
+    }
+
+    /** Forgets the remembered layout (dock size and open tabs): the next open uses the default workspace. */
+    public void resetSavedLayout() {
+        try {
+            Ui.prefs(getContext()).edit().remove(PREF_SIZE_LAND).remove(PREF_SIZE_PORT)
+                    .remove(PREF_TABS).remove(PREF_CURRENT).apply();
+        } catch (Throwable ignored) {
+        }
+        sizeLand = -1f;
+        sizePort = -1f;
+    }
+
+    /** Whether anything was remembered (so "Reset layout" can say what it does). */
+    public boolean hasSavedLayout() {
+        try {
+            android.content.SharedPreferences p = Ui.prefs(getContext());
+            return p.contains(PREF_TABS) || p.contains(PREF_SIZE_LAND) || p.contains(PREF_SIZE_PORT);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
 
     /**
      * Gets the current panel out of the way. The canvas is never under the dock, so only the add-element sheet
@@ -500,7 +610,8 @@ public class PanelHost extends LinearLayout {
             float start; int startSize;
             @Override public boolean onTouch(View v, MotionEvent e) {
                 Context c = getContext();
-                boolean land = Ui.isLandscape(c);
+                boolean landscape = Ui.isLandscape(c);
+                boolean land = landscape && !alongBottom(); // bottom dock: the grip drags up / down
                 android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
                 int screen = land ? dm.widthPixels : dm.heightPixels;
                 switch (e.getActionMasked()) {
@@ -516,7 +627,9 @@ public class PanelHost extends LinearLayout {
                         if (land) d = -d; // the dock is on the right: dragging left makes it wider
                         if (!land) d = -d;
                         int size = (int) (startSize + d);
+                        // the bottom dock remembers its height as a landscape dock (a share of 0.7 of the screen)
                         if (land) sizeLand = size / (float) screen;
+                        else if (landscape) sizeLand = Math.min(1f, size / (float) screen / 0.7f);
                         else sizePort = size / (float) screen;
                         if (onLayoutChanged != null) onLayoutChanged.run();
                         else setLayoutParams(dockParams());
@@ -525,6 +638,7 @@ public class PanelHost extends LinearLayout {
                     case MotionEvent.ACTION_CANCEL:
                         v.setPressed(false);
                         v.invalidate();
+                        saveSizes();
                         // dragged almost closed: minimize
                         if (!land && getHeight() <= Ui.dp(c, 152) && d(e, start, land) < -Ui.dp(c, 40)) setMin(true);
                         return true;

@@ -70,4 +70,144 @@
         <item name="android:textColor">@color/home_text</item>
         <item name="android:textSize">16sp</item>
     </style>
+
+    <!-- ============================================================ -->
+    <!-- Star2D editor design system — reusable component styles.     -->
+    <!-- Every native screen should prefer these over ad-hoc styling.  -->
+    <!-- ============================================================ -->
+
+    <!-- Top / bottom bar (toolbar, status bar, project browser tabs) -->
+    <style name="S2.Bar">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">@dimen/s2_toolbar_h</item>
+        <item name="android:background">@drawable/s2_toolbar</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">@dimen/s2_space_2</item>
+        <item name="android:paddingEnd">@dimen/s2_space_2</item>
+        <item name="android:clickable">true</item>
+    </style>
+
+    <!-- A docked / floating panel surface -->
+    <style name="S2.Panel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">@drawable/s2_surface</item>
+        <item name="android:clipToPadding">false</item>
+    </style>
+
+    <!-- Card / inset group -->
+    <style name="S2.Card">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/s2_surface</item>
+        <item name="android:padding">@dimen/s2_space_4</item>
+    </style>
+
+    <!-- Collapsible inspector section header -->
+    <style name="S2.Section">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:background">@drawable/s2_section</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">@dimen/s2_space_3</item>
+        <item name="android:paddingEnd">@dimen/s2_space_2</item>
+        <item name="android:textColor">@color/s2_text</item>
+        <item name="android:textSize">@dimen/s2_text_sm</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- Text input field -->
+    <style name="S2.Field">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">@dimen/s2_field_h</item>
+        <item name="android:background">@drawable/s2_input</item>
+        <item name="android:paddingStart">@dimen/s2_space_3</item>
+        <item name="android:paddingEnd">@dimen/s2_space_3</item>
+        <item name="android:textColor">@color/s2_text</item>
+        <item name="android:textColorHint">@color/s2_text_3</item>
+        <item name="android:textSize">@dimen/s2_text_sm</item>
+    </style>
+
+    <!-- Primary (accent) button -->
+    <style name="S2.Button.Primary">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">@dimen/s2_btn_h</item>
+        <item name="android:background">@drawable/s2_btn_primary</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">@dimen/s2_space_4</item>
+        <item name="android:paddingEnd">@dimen/s2_space_4</item>
+        <item name="android:textColor">@color/s2_on_accent</item>
+        <item name="android:textSize">@dimen/s2_text_sm</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">@dimen/s2_touch_sm</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- Ghost / secondary button -->
+    <style name="S2.Button.Ghost">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">@dimen/s2_btn_h</item>
+        <item name="android:background">@drawable/s2_btn_ghost</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">@dimen/s2_space_4</item>
+        <item name="android:paddingEnd">@dimen/s2_space_4</item>
+        <item name="android:textColor">@color/s2_text</item>
+        <item name="android:textSize">@dimen/s2_text_sm</item>
+        <item name="android:minHeight">@dimen/s2_touch_sm</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- Small chip / tag -->
+    <style name="S2.Chip">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">28dp</item>
+        <item name="android:background">@drawable/s2_chip</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">@dimen/s2_space_2</item>
+        <item name="android:paddingEnd">@dimen/s2_space_2</item>
+        <item name="android:textColor">@color/s2_text_2</item>
+        <item name="android:textSize">@dimen/s2_text_xs</item>
+    </style>
+
+    <!-- Typography -->
+    <style name="S2.Title">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/s2_text</item>
+        <item name="android:textSize">@dimen/s2_text_xl</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="S2.Subtitle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/s2_text_2</item>
+        <item name="android:textSize">@dimen/s2_text_sm</item>
+    </style>
+    <style name="S2.Label">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/s2_text_3</item>
+        <item name="android:textSize">@dimen/s2_text_xs</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.04</item>
+    </style>
+
+    <!-- Hairline divider -->
+    <style name="S2.Divider">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:background">@drawable/s2_divider_h</item>
+    </style>
+
+    <!-- Compact 44dp icon button (toolbar / rail) -->
+    <style name="S2.IconButton" parent="Widget.AppCompat.ImageButton">
+        <item name="android:layout_width">@dimen/s2_icon_btn</item>
+        <item name="android:layout_height">@dimen/s2_icon_btn</item>
+        <item name="android:scaleType">centerInside</item>
+        <item name="android:padding">@dimen/s2_space_2</item>
+    </style>
 </resources>

@@ -3,7 +3,6 @@ package com.star4droid.star2d;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
-import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -299,11 +298,10 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 	    JointsHelper.init();
 	    com.star4droid.star2d.Adapters.UpdateChecker.checkForUpdate(editor.getApp());
 		editor.getApp().setOrienationChanger(landscape->{
-			boolean isCurrentLandscape = getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
-			if(isCurrentLandscape == landscape) return;
-			setRequestedOrientation(landscape?ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-			//String ex = android.util.Log.getStackTraceString(new Exception("Landscape : "+landscape+"\n"))+"\n"+"__".repeat(10)+"\n";
-			//Gdx.files.external("logs/landscape.txt").writeString(ex,true);
+			// Star2D is landscape-first: the editor never flips to portrait just because a
+			// game targets portrait. We only (re)assert landscape so the engine cannot push
+			// the editor into portrait mode. A portrait game still runs in portrait on device.
+			setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
 		});
 		TestApp app = editor.getApp();
 		app.openDonate = this::openDonate;
@@ -432,6 +430,7 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
         // Native Android editor UI (bars, panels, dialogs) over the LibGDX canvas
         shell = new com.star4droid.star2d.ui.EditorShell(this, new com.star4droid.star2d.ui.EditorShell.Host(){
             @Override public void openJava(String path){ EditorActivity.this.openJava(path); }
+            @Override public void exportProject(java.io.File dir){ EditorActivity.this.exportProject(dir); }
             @Override public void importFiles(String targetDir, Runnable done){
                 importTargetDir = targetDir;
                 importDone = done;

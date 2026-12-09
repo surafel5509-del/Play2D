@@ -73,17 +73,41 @@
     <color name="section_color">#222222</color>
     <color name="white">#FFFFFF</color>
     <!-- Projects home screen (Android) -->
-    <color name="home_bg">#FF1B1B1B</color>
-    <color name="home_header">#FF222222</color>
-    <color name="home_tabs">#FF1C1C1C</color>
-    <color name="home_surface">#FF232323</color>
-    <color name="home_input">#FF141414</color>
-    <color name="home_border">#FF383838</color>
-    <color name="home_button">#FF3A3A3A</color>
-    <color name="home_tab_selected">#FF2E2E2E</color>
+    <color name="home_bg">#FF17191D</color>
+    <color name="home_header">#FF202328</color>
+    <color name="home_tabs">#FF1B1D22</color>
+    <color name="home_surface">#FF202328</color>
+    <color name="home_input">#FF14161A</color>
+    <color name="home_border">#FF32373F</color>
+    <color name="home_button">#FF2C313A</color>
+    <color name="home_tab_selected">#FF2E343C</color>
+    <!-- ===== Star2D editor design system (mirrors com.star4droid.star2d.ui.Ui tokens) ===== -->
+    <!-- Charcoal surfaces — the backbone of the Unity-inspired dark theme -->
+    <color name="s2_bg">#FF17191D</color>
+    <color name="s2_surface">#FF202328</color>
+    <color name="s2_surface_2">#FF292D33</color>
+    <color name="s2_surface_3">#FF333840</color>
+    <color name="s2_border">#FF3A4048</color>
+    <color name="s2_border_soft">#FF2A2E34</color>
+    <!-- Carefully selected accent (Unity-like blue) -->
+    <color name="s2_accent">#FF2196F3</color>
+    <color name="s2_accent_dark">#FF1976D2</color>
+    <color name="s2_accent_soft">#332196F3</color>
+    <color name="s2_accent_text">#FF7CC0F7</color>
+    <color name="s2_on_accent">#FFFFFFFF</color>
+    <!-- Text ramp -->
+    <color name="s2_text">#FFF2F4F7</color>
+    <color name="s2_text_2">#FFB0B6BF</color>
+    <color name="s2_text_3">#FF7D8590</color>
+    <!-- Status colors -->
+    <color name="s2_danger">#FFEF5350</color>
+    <color name="s2_success">#FF4CAF50</color>
+    <color name="s2_warning">#FFFFB300</color>
+    <color name="s2_scrim">#99101216</color>
+
     <color name="home_accent">#FF2196F3</color>
     <color name="home_accent_dark">#FF1976D2</color>
     <color name="home_text">#FFFFFFFF</color>
-    <color name="home_text_secondary">#FFA0A0A0</color>
-    <color name="home_text_muted">#FF808080</color>
+    <color name="home_text_secondary">#FFB0B6BF</color>
+    <color name="home_text_muted">#FF7D8590</color>
 </resources>

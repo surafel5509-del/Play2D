@@ -17,6 +17,7 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.Spinner;
@@ -727,11 +728,12 @@ public class ProjectsHomeView extends FrameLayout {
         card.setPadding(dp(6), dp(6), dp(6), dp(2));
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR, col);
-        bg.setCornerRadius(dp(20));
-        bg.setStroke(Math.max(1, Math.round(1.5f * getResources().getDisplayMetrics().density)), 0x55FFFFFF);
+        // restrained card: one radius of the design system, a hairline border and a low elevation
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(Math.max(1, dp(1)), 0x33FFFFFF);
         card.setBackground(bg);
         card.setClipToOutline(true);
-        card.setElevation(dp(3));
+        card.setElevation(dp(2));
 
         RatioFrame preview = new RatioFrame(activity, 16f / 9f, dp(14));
         android.widget.ImageView iv = new android.widget.ImageView(activity);
@@ -787,7 +789,7 @@ public class ProjectsHomeView extends FrameLayout {
         info.addView(menu, new LinearLayout.LayoutParams(dp(40), dp(40)));
         card.addView(info, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        card.setForeground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, Ui.rounded(0xFFFFFFFF, dp(20))));
+        card.setForeground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, Ui.rounded(0xFFFFFFFF, dp(14))));
         card.setOnClickListener(v -> openProject(project));
         card.setOnLongClickListener(v -> { showProjectMenu(project, menu); return true; });
         com.star4droid.star2d.ui.Motion.press(card, 0.97f);
@@ -875,9 +877,134 @@ public class ProjectsHomeView extends FrameLayout {
             ((TextView) card.findViewById(R.id.template_desc)).setText(T("tpl_" + folder + "_desc", info[2]));
             ((TextView) card.findViewById(R.id.template_use)).setText(T("home_use_template", "+ Use Template"));
             card.findViewById(R.id.template_use).setOnClickListener(v -> useTemplate(folder));
+            // a real preview of the example's first scene, composed off the UI thread (the letter tile until it is ready)
+            ImageView icon = card.findViewById(R.id.template_icon);
+            TextView tile = card.findViewById(R.id.template_tile);
+            tile.setText(letterOf(info[0]));
+            if (icon != null) {
+                final String f = folder;
+                if (TEMPLATE_ICONS.containsKey(f)) {
+                    android.graphics.Bitmap cached = TEMPLATE_ICONS.get(f);
+                    if (cached != null) {
+                        icon.setImageBitmap(cached);
+                        icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                        tile.setVisibility(View.GONE);
+                    }
+                } else {
+                    io.execute(() -> {
+                        final android.graphics.Bitmap bmp = templatePreview(activity, f);
+                        ui.post(() -> {
+                            if (bmp == null) return; // no 2D scene to draw: the letter tile stays
+                            icon.setImageBitmap(bmp);
+                            icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                            tile.setVisibility(View.GONE);
+                        });
+                    });
+                }
+            }
+            // 2D / 3D at a glance (the engine's own icon set)
+            ImageView kind = card.findViewById(R.id.template_kind);
+            if (kind != null) {
+                boolean three = info[1].contains("3D");
+                kind.setImageResource(three ? R.drawable.ic_s2_cube : R.drawable.ic_s2_square);
+                kind.setColorFilter(three ? 0xFF64B5F6 : Ui.ACCENT_TEXT);
+            }
+            card.setOnClickListener(v -> useTemplate(folder));
             list.addView(card);
         }
     }
+
+    /** First letter of a template name, for the tile shown when the example has no icon of its own. */
+    private static String letterOf(String title) {
+        return title == null || title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * A real preview of the example: its first scene, composed from the pictures the scene itself uses
+     * (scenes/scene1 + configs/scene1.json), on the scene's own background color. Null when the example has no
+     * 2D scene to draw (a 3D world has no pictures to compose from).
+     */
+    private static android.graphics.Bitmap templatePreview(Activity a, String folder) {
+        java.util.HashMap<String, android.graphics.Bitmap> cache = TEMPLATE_ICONS;
+        if (cache.containsKey(folder)) return cache.get(folder);
+        android.graphics.Bitmap out = null;
+        try {
+            String base = "files/examples/" + folder + "/";
+            String sceneName = "scene1";
+            String[] scenes = a.getAssets().list(base + "scenes");
+            if (scenes != null && scenes.length > 0) sceneName = scenes[0];
+            String scene = new String(readAll(a.getAssets().open(base + "scenes/" + sceneName)), "UTF-8");
+            com.google.gson.JsonArray items = com.google.gson.JsonParser.parseString(scene).getAsJsonArray();
+            com.google.gson.JsonObject cfg = com.google.gson.JsonParser.parseString(
+                    new String(readAll(a.getAssets().open(base + "configs/" + sceneName + ".json")), "UTF-8")).getAsJsonObject();
+            float w = 1600, h = 720;
+            try { w = (float) cfg.get("logicWidth").getAsDouble(); h = (float) cfg.get("logicHeight").getAsDouble(); } catch (Throwable ignored) {}
+            if (w <= 0 || h <= 0) { w = 1600; h = 720; }
+            int pw = 320, ph = Math.max(90, Math.round(pw * h / w));
+            out = android.graphics.Bitmap.createBitmap(pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(out);
+            cv.drawColor(sceneColor(cfg));
+            float sx = pw / w, sy = ph / h;
+            for (int i = 0; i < items.size() && i < 40; i++) {
+                com.google.gson.JsonObject it = items.get(i).getAsJsonObject();
+                String img = it.has("image") && !it.get("image").isJsonNull() ? it.get("image").getAsString() : "";
+                if (img == null || img.isEmpty()) continue;
+                String file = "images" + (img.startsWith("/") ? "" : "/") + img;
+                android.graphics.Bitmap bmp;
+                try {
+                    android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                    o.inSampleSize = 4;
+                    bmp = android.graphics.BitmapFactory.decodeStream(a.getAssets().open(base + file), null, o);
+                } catch (Throwable e) { continue; }
+                if (bmp == null) continue;
+                float x = num(it, "x"), y = num(it, "y"), iw = num(it, "width"), ih = num(it, "height");
+                if (iw <= 0 || ih <= 0) continue;
+                // the scene is drawn y-up, Android y-down
+                android.graphics.Rect dst = new android.graphics.Rect(
+                        Math.round(x * sx), Math.round(ph - (y + ih) * sy),
+                        Math.round((x + iw) * sx), Math.round(ph - y * sy));
+                cv.drawBitmap(bmp, null, dst, null);
+                bmp.recycle();
+            }
+        } catch (Throwable t) {
+            out = null;
+        }
+        cache.put(folder, out);
+        return out;
+    }
+
+    private static float num(com.google.gson.JsonObject o, String k) {
+        try { return (float) o.get(k).getAsDouble(); } catch (Throwable t) { return 0f; }
+    }
+
+    /** configs/scene1.json "sceneColor" is AARRGGBB as the editor stores it; a dark slate when it is missing. */
+    private static int sceneColor(com.google.gson.JsonObject cfg) {
+        try {
+            String hex = cfg.get("sceneColor").getAsString();
+            long v = Long.parseLong(hex, 16);
+            if (hex.length() == 8) {
+                int alpha = (int) ((v >> 24) & 0xff);
+                return (alpha << 24) | (int) (v & 0xffffff);
+            }
+            return 0xFF000000 | (int) v;
+        } catch (Throwable t) {
+            return 0xFF1B1E24;
+        }
+    }
+
+    private static byte[] readAll(InputStream in) throws java.io.IOException {
+        try {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            int r;
+            while ((r = in.read(b)) > 0) bo.write(b, 0, r);
+            return bo.toByteArray();
+        } finally {
+            in.close();
+        }
+    }
+
+    private static final java.util.HashMap<String, android.graphics.Bitmap> TEMPLATE_ICONS = new java.util.HashMap<>();
 
     /** {title, tag, description} for an example folder. */
     private String[] templateInfo(String folder) {
@@ -1305,7 +1432,7 @@ public class ProjectsHomeView extends FrameLayout {
     /** A primary button of the layouts in the theme color, pressing in when touched. */
     private void themePrimary(View v) {
         if (v == null) return;
-        v.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), Ui.accentGradient(activity, dp(10)), null));
+        v.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), Ui.accentGradient(activity, dp(6)), null));
         if (v instanceof TextView) ((TextView) v).setTextColor(Ui.ON_ACCENT);
         com.star4droid.star2d.ui.Motion.press(v, 0.95f);
     }
@@ -1313,8 +1440,10 @@ public class ProjectsHomeView extends FrameLayout {
     /** The small tag of a template card in the theme color. */
     private void themeTag(TextView t) {
         if (t == null) return;
+        // restrained pill: soft accent wash + accent hairline (design-system chip, not a big rounded card)
         t.setTextColor(Ui.ACCENT_TEXT);
-        t.setBackground(Ui.rounded(Ui.ACCENT_SOFT, dp(8), Ui.ACCENT, Math.max(1, dp(1))));
+        t.setBackground(Ui.rounded(Ui.ACCENT_SOFT, dp(4), 0x552196F3, Math.max(1, dp(1))));
+        t.setAllCaps(false);
     }
 
     private int dp(int value) {

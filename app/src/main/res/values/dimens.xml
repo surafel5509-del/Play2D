@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Star2D design system — spacing & sizing scale.
+  Unified tokens used by the editor and all native screens so the whole
+  studio shares one rhythm (Unity-like, compact, touch-friendly).
+-->
+<resources>
+    <!-- Base spacing unit (dp). Everything below derives from this scale. -->
+    <dimen name="s2_space_0">0dp</dimen>
+    <dimen name="s2_space_1">4dp</dimen>
+    <dimen name="s2_space_2">8dp</dimen>
+    <dimen name="s2_space_3">12dp</dimen>
+    <dimen name="s2_space_4">16dp</dimen>
+    <dimen name="s2_space_5">20dp</dimen>
+    <dimen name="s2_space_6">24dp</dimen>
+    <dimen name="s2_space_8">32dp</dimen>
+    <dimen name="s2_space_10">40dp</dimen>
+
+    <!-- Corner radii: restrained, never fully round (per the design brief). -->
+    <dimen name="s2_radius_xs">3dp</dimen>
+    <dimen name="s2_radius_sm">5dp</dimen>
+    <dimen name="s2_radius_md">8dp</dimen>
+    <dimen name="s2_radius_lg">12dp</dimen>
+    <dimen name="s2_radius_xl">16dp</dimen>
+
+    <!-- Borders & strokes -->
+    <dimen name="s2_stroke">1dp</dimen>
+    <dimen name="s2_stroke_2">2dp</dimen>
+
+    <!-- Touch targets: kept at or above 44dp so the editor is finger-friendly. -->
+    <dimen name="s2_touch_min">44dp</dimen>
+    <dimen name="s2_touch_sm">40dp</dimen>
+
+    <!-- Standard control heights -->
+    <dimen name="s2_icon_btn">44dp</dimen>
+    <dimen name="s2_icon_size">22dp</dimen>
+    <dimen name="s2_toolbar_h">52dp</dimen>
+    <dimen name="s2_field_h">44dp</dimen>
+    <dimen name="s2_btn_h">40dp</dimen>
+
+    <!-- Panel widths (landscape workspace) -->
+    <dimen name="s2_panel_w">300dp</dimen>
+    <dimen name="s2_panel_w_min">248dp</dimen>
+    <dimen name="s2_rail_w">56dp</dimen>
+
+    <!-- Typography scale -->
+    <dimen name="s2_text_xs">11sp</dimen>
+    <dimen name="s2_text_sm">13sp</dimen>
+    <dimen name="s2_text_md">15sp</dimen>
+    <dimen name="s2_text_lg">18sp</dimen>
+    <dimen name="s2_text_xl">22sp</dimen>
+    <dimen name="s2_text_xxl">26sp</dimen>
+
+    <!-- Elevation (subtle, professional) -->
+    <dimen name="s2_elev_1">2dp</dimen>
+    <dimen name="s2_elev_2">6dp</dimen>
+    <dimen name="s2_elev_3">12dp</dimen>
+</resources>

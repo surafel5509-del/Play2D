@@ -65,6 +65,11 @@ public class FilesPanel implements PanelHost.Panel {
     private String projectPath;
     private final ArrayList<File> items = new ArrayList<>();
     private final Adapter adapter = new Adapter();
+    /** Clipboard of the asset browser: copy / cut + paste inside the project (no existing files are touched). */
+    private static final ArrayList<File> clipboard = new ArrayList<>();
+    private static boolean clipboardCut = false;
+    /** Files picked with a long press (when the "select" mode is on), for batch delete / copy. */
+    private final java.util.LinkedHashSet<File> picked = new java.util.LinkedHashSet<>();
 
     public FilesPanel(EditorShell shell) {
         this.shell = shell;
@@ -85,6 +90,9 @@ public class FilesPanel implements PanelHost.Panel {
         });
         ImageView create = Ui.iconButton(c, R.drawable.ic_s2_add, Tr.t("create", "Create"), null);
         create.setOnClickListener(v -> createMenu(c, create));
+        ImageView paste = Ui.iconButton(c, R.drawable.ic_s2_paste, Tr.t("ui_paste", "Paste here"), v -> pasteInto(c, dir));
+        paste.setVisibility(clipboard.isEmpty() ? View.GONE : View.VISIBLE);
+        com.star4droid.star2d.ui.tutorial.Tut.tag(paste, "files:paste");
         ImageView imp = Ui.iconButton(c, R.drawable.ic_s2_upload, Tr.t("import", "Import"), v -> {
             if (dir == null) return;
             shell.host().importFiles(dir.getAbsolutePath(), this::reload);
@@ -94,7 +102,7 @@ public class FilesPanel implements PanelHost.Panel {
             if (projectPath != null) com.star4droid.star2d.ui.CollectionsDialog.show(shell.activity(), new File(projectPath), this::reload);
         });
         com.star4droid.star2d.ui.tutorial.Tut.tag(col, "files:collections");
-        return new View[]{col, imp, create, view};
+        return new View[]{col, paste, imp, create, view};
     }
 
     public void onEditorChanged() {
@@ -598,6 +606,13 @@ public class FilesPanel implements PanelHost.Panel {
         if (!f.isDirectory()) m.getMenu().add(0, 6, 4, Tr.t("ui_share", "Share"));
         m.getMenu().add(0, 5, 5, Tr.t("delete", "Delete"));
         final String prel = prefabRel(f);
+        // clipboard + selection (a real file copy inside the project, like a desktop asset browser)
+        m.icon(41, R.drawable.ic_s2_copy).icon(42, R.drawable.ic_s2_crop_free).icon(43, R.drawable.ic_s2_paste)
+                .icon(44, R.drawable.ic_s2_select_all);
+        m.getMenu().add(0, 41, 10, Tr.t("ui_copy", "Copy"));
+        m.getMenu().add(0, 42, 11, Tr.t("ui_cut", "Cut"));
+        if (!clipboard.isEmpty()) m.getMenu().add(0, 43, 12, Tr.t("ui_paste_here", "Paste here"));
+        m.getMenu().add(0, 44, 13, Tr.t("ui_select", "Select items..."));
         if (!f.isDirectory() && isButtonImage(f)) m.getMenu().add(0, 8, 6, Tr.t("bm_edit", "Edit in Button Maker"));
         if (!f.isDirectory() && FilePickerDialog.isImage(f.getName())) m.getMenu().add(0, 31, 7, Tr.t("s3d_make_3d", "Make 3D (SUDA3D)"));
         if (!f.isDirectory() && com.star4droid.star2d.suda.M2MActivity.accepts(f.getName())) m.getMenu().add(0, 32, 8, Tr.t("m2m_animate_file", "Animate with M2M Motion"));
@@ -614,6 +629,23 @@ public class FilesPanel implements PanelHost.Panel {
             if (it.getItemId() == 31) {
                 com.star4droid.star2d.suda.EditorEnv.install(shell);
                 com.star4droid.star2d.suda.QuickGen.show(shell.activity(), "image_to_model", f);
+                return true;
+            }
+            if (it.getItemId() == 41 || it.getItemId() == 42) {
+                clipboard.clear();
+                clipboard.add(f);
+                clipboardCut = it.getItemId() == 42;
+                Ui.toast(c, (clipboardCut ? Tr.t("ui_cut", "Cut") : Tr.t("ui_copy", "Copy")) + ": " + f.getName()
+                        + "\n" + Tr.t("ui_paste_hint", "Open the target folder and use Paste"));
+                shell.panels.refreshHeader(); // the paste button appears
+                return true;
+            }
+            if (it.getItemId() == 43) {
+                pasteInto(c, dir);
+                return true;
+            }
+            if (it.getItemId() == 44) {
+                selectDialog(c);
                 return true;
             }
             switch (it.getItemId()) {
@@ -835,6 +867,123 @@ public class FilesPanel implements PanelHost.Panel {
         if (b < 1024) return b + " B";
         if (b < 1024 * 1024) return String.format(Locale.ENGLISH, "%.1f KB", b / 1024f);
         return String.format(Locale.ENGLISH, "%.1f MB", b / 1048576f);
+    }
+
+    // ------------------------------------------------------------ clipboard (copy / cut / paste)
+
+    /** Copies (or moves, after Cut) the picked files into {@code to}; a name already there gets " (2)". */
+    private void pasteInto(Context c, final File to) {
+        if (clipboard.isEmpty() || to == null || !to.isDirectory()) {
+            Ui.toast(c, Tr.t("ui_clip_empty", "Nothing to paste"));
+            return;
+        }
+        final ArrayList<File> src = new ArrayList<>(clipboard);
+        final boolean cut = clipboardCut;
+        io.execute(() -> {
+            int done = 0;
+            String firstError = null;
+            for (File f : src) {
+                if (!f.exists()) continue;
+                if (f.getParentFile() != null && f.getParentFile().equals(to)) continue; // already there
+                try {
+                    File target = uniqueTarget(to, f.getName(), f.isDirectory());
+                    copy(f, target);
+                    if (cut) deleteRec(f);
+                    done++;
+                } catch (Exception e) {
+                    if (firstError == null) firstError = e.getMessage() == null ? e.toString() : e.getMessage();
+                }
+            }
+            final int n = done;
+            final String err = firstError;
+            Ui.ui(() -> {
+                if (clipboardCut) clipboard.clear();
+                if (err != null) Ui.toast(c, Tr.t("ui_failed", "Failed") + ": " + err);
+                else Ui.toast(c, (cut ? Tr.t("ui_moved", "Moved") : Tr.t("ui_pasted", "Pasted")) + " · " + n);
+                reload();
+                shell.panels.refreshHeader();
+            });
+        });
+    }
+
+    /** "name", then "name (2)", "name (3)"... until it does not exist in {@code dir}. */
+    private static File uniqueTarget(File dir, String name, boolean isDir) {
+        File t = new File(dir, name);
+        if (!t.exists()) return t;
+        String base = name, ext = "";
+        int dot = name.lastIndexOf('.');
+        if (!isDir && dot > 0) {
+            base = name.substring(0, dot);
+            ext = name.substring(dot);
+        }
+        int n = 2;
+        do {
+            t = new File(dir, base + " (" + n + ")" + ext);
+            n++;
+        } while (t.exists());
+        return t;
+    }
+
+    /** Long list with checkboxes: pick several files to copy / cut / delete at once. */
+    private void selectDialog(Context c) {
+        if (items.isEmpty()) return;
+        final ArrayList<File> files = new ArrayList<>(items);
+        String[] names = new String[files.size()];
+        boolean[] checked = new boolean[files.size()];
+        for (int i = 0; i < files.size(); i++) {
+            names[i] = (files.get(i).isDirectory() ? "📁 " : "") + files.get(i).getName();
+            checked[i] = picked.contains(files.get(i));
+        }
+        com.star4droid.star2d.ui.Ui.fitDialog(new AlertDialog.Builder(c)
+                .setTitle(Tr.t("ui_select", "Select items..."))
+                .setMultiChoiceItems(names, checked, (d, which, on) -> {
+                    if (on) picked.add(files.get(which));
+                    else picked.remove(files.get(which));
+                })
+                .setPositiveButton(Tr.t("ok", "OK"), (d, w) -> {
+                    if (!picked.isEmpty()) pickedMenu(c);
+                })
+                .setNeutralButton(Tr.t("ui_clear", "Clear"), (d, w) -> {
+                    picked.clear();
+                    reload();
+                })
+                .setNegativeButton(Tr.t("cancel", "Cancel"), null)
+                .show());
+    }
+
+    /** What to do with the picked files. */
+    private void pickedMenu(Context c) {
+        com.star4droid.star2d.ui.IconMenu m = new com.star4droid.star2d.ui.IconMenu(c);
+        final int n = picked.size();
+        m.add(R.drawable.ic_s2_copy, Tr.t("ui_copy", "Copy") + " (" + n + ")", () -> {
+            clipboard.clear();
+            clipboard.addAll(picked);
+            clipboardCut = false;
+            picked.clear();
+            Ui.toast(c, Tr.t("ui_copied_n", "Copied") + " · " + n);
+            shell.panels.refreshHeader();
+            reload();
+        });
+        m.add(R.drawable.ic_s2_crop_free, Tr.t("ui_cut", "Cut") + " (" + n + ")", () -> {
+            clipboard.clear();
+            clipboard.addAll(picked);
+            clipboardCut = true;
+            picked.clear();
+            Ui.toast(c, Tr.t("ui_cut_n", "Cut") + " · " + n);
+            shell.panels.refreshHeader();
+            reload();
+        });
+        m.add(R.drawable.ic_s2_delete, 0xFFFF8A80, Tr.t("delete", "Delete") + " (" + n + ")", () ->
+                Dialogs.confirm(c, Tr.t("delete", "Delete"), n + " · " + Tr.t("areYouSure", "Are you sure?"), Tr.t("delete", "Delete"), () -> {
+                    io.execute(() -> {
+                        for (File f : new ArrayList<>(picked)) deleteRec(f);
+                        Ui.ui(() -> {
+                            picked.clear();
+                            reload();
+                        });
+                    });
+                }));
+        m.show(grid != null ? grid : empty);
     }
 
     // ------------------------------------------------------------ adapter

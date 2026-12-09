@@ -342,6 +342,8 @@ public class LibgdxEditor extends Stage {
 			tapX = arg0;
 			tapY = arg1;
 			tapTime = System.currentTimeMillis();
+			snapAccumX = 0f;
+			snapAccumY = 0f;
 		}
 		CanvasTool tool = activeTool();
 		if(tool != null){
@@ -1283,6 +1285,47 @@ public class LibgdxEditor extends Stage {
 	public void showGrids(boolean show){
 		SHOW_GRIDS = show;
 	}
+
+	public boolean isShowingGrids(){
+		return SHOW_GRIDS;
+	}
+
+	public float getGridSizeX(){
+		return gridSizeX;
+	}
+
+	public float getGridSizeY(){
+		return gridSizeY;
+	}
+
+	/** Step of the grid snapping while an element is dragged (0 = free placement). Set by the editor's view strip. */
+	private float snapStep = 0f;
+
+	public void setSnapStep(float step){
+		this.snapStep = Math.max(0f, step);
+	}
+
+	public float getSnapStep(){
+		return snapStep;
+	}
+
+	// snapping: the total drag since it started keeps the rounding stable (no drift while dragging fast)
+	private float snapAccumX, snapAccumY;
+
+	/** Rounds value+delta to the next grid step (the step the drag itself asks for). */
+	private static float snapTo(float value, float delta, float step){
+		return Math.round((value + delta) / step) * step;
+	}
+
+	/** The width of the scene as the editor draws it (the view is shifted to the middle by this half). */
+	public float getSceneWidth(){
+		return getWidth();
+	}
+
+	/** The height of the scene as the editor draws it. */
+	public float getSceneHeight(){
+		return getHeight();
+	}
 	
 	public float getRatioScale(){
 		return ratioScale;
@@ -1337,10 +1380,26 @@ public class LibgdxEditor extends Stage {
 				//movement
 				camera.translate(deltaX,deltaY);
 			} else if(touch_mode == TOUCHMODE.MOVE){
-				propertySet.put("x",propertySet.getFloat("x") - deltaX);
-				propertySet.put("y",propertySet.getFloat("y") - deltaY);
+				// grid snapping (the view strip): the moved element keeps landing on the grid steps
+				snapAccumX += -deltaX;
+				snapAccumY += -deltaY;
+				if(snapStep > 0){
+					// the element lands on the nearest grid step; the children move with it by the same offset
+					float nx = snapTo(propertySet.getFloat("x"), snapAccumX, snapStep),
+						ny = snapTo(propertySet.getFloat("y"), snapAccumY, snapStep);
+					float dx = nx - propertySet.getFloat("x"), dy = ny - propertySet.getFloat("y");
+					propertySet.put("x", nx);
+					propertySet.put("y", ny);
+					if(!dragKids.isEmpty() && (dx != 0 || dy != 0)) Hierarchy.move(dragKids,dx,dy);
+					snapAccumX -= dx;
+					snapAccumY -= dy;
+				} else {
+					propertySet.put("x",propertySet.getFloat("x") - deltaX);
+					propertySet.put("y",propertySet.getFloat("y") - deltaY);
+				}
 				((EditorItem)selectedActor).update();
-				if(!dragKids.isEmpty()) Hierarchy.move(dragKids,-deltaX,-deltaY);
+				// (snapping already moved the children by the offset the element took)
+				if(snapStep <= 0 && !dragKids.isEmpty()) Hierarchy.move(dragKids,-deltaX,-deltaY);
 				
 				//selectedActor.setPosition(selectedActor.getX()+deltaX,selectedActor.getY()+deltaX);
 			} else if(touch_mode == TOUCHMODE.ROTATE){

@@ -81,4 +81,13 @@
 	<string name="update_needed">Download The New Update</string>
 	<string name="update">Update</string>
 	<string name="splash_hint">Tap anywhere</string>
+    <!-- Star2D design system: strings used by layouts (the Java UI keeps its own defaults via Tr.t) -->
+    <string name="home_use_template">+ Use Template</string>
+    <string name="ui_preview">Preview</string>
+    <string name="ui_scene_type">Scene type</string>
+    <string name="ui_play">Play</string>
+    <string name="ui_pause">Pause</string>
+    <string name="ui_stop">Stop</string>
+    <string name="s2_menu">Menu</string>
+    <string name="s2_settings">Settings</string>
 </resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Text field background. Border highlights to the accent on focus. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/s2_surface_3" />
+            <stroke android:width="@dimen/s2_stroke" android:color="@color/s2_accent" />
+            <corners android:radius="@dimen/s2_radius_sm" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/s2_surface_2" />
+            <stroke android:width="@dimen/s2_stroke" android:color="@color/s2_border" />
+            <corners android:radius="@dimen/s2_radius_sm" />
+        </shape>
+    </item>
+</selector>

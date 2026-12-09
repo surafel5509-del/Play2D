@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Selected row / item: soft accent wash with an accent border. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/s2_accent_soft" />
+            <stroke android:width="@dimen/s2_stroke" android:color="@color/s2_accent" />
+            <corners android:radius="@dimen/s2_radius_sm" />
+        </shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/s2_surface_2" />
+            <corners android:radius="@dimen/s2_radius_sm" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+</selector>
