@@ -190,7 +190,7 @@ public class ProjectsHomeView extends FrameLayout {
         t.setPadding(dp(12), dp(12), dp(12), dp(12));
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{c1, c2});
-        bg.setCornerRadius(dp(20));
+        bg.setCornerRadius(dp(14)); // the design-system radius for cards
         t.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), bg, null));
         t.setElevation(dp(2));
         FrameLayout circle = new FrameLayout(activity);
@@ -382,7 +382,7 @@ public class ProjectsHomeView extends FrameLayout {
         f.addView(art, new FrameLayout.LayoutParams(-1, -1));
         addPill(f, label, PILL_WIDE, art.pillColor());
         f.setContentDescription(label);
-        f.setForeground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, Ui.rounded(0xFFFFFFFF, dp(22))));
+        f.setForeground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, Ui.rounded(0xFFFFFFFF, dp(14))));
         f.setOnClickListener(v -> action.run());
         com.star4droid.star2d.ui.Motion.press(f, 0.97f);
         return f;
