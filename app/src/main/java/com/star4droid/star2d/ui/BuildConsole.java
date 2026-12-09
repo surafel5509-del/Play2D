@@ -72,7 +72,7 @@ public class BuildConsole extends LinearLayout {
         addView(line, new LayoutParams(LayoutParams.MATCH_PARENT, 1));
 
         scroll = new ScrollView(c);
-        scroll.setFillViewport(false);
+        scroll.setFillViewport(true);
         list = Ui.column(c);
         list.setPadding(Ui.dp(c, 10), Ui.dp(c, 8), Ui.dp(c, 10), Ui.dp(c, 10));
         scroll.addView(list, new ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
@@ -178,6 +178,12 @@ public class BuildConsole extends LinearLayout {
         boolean land = Ui.isLandscape(c);
         title.setText(Tr.t("console_title", "Errors") + "  (" + count() + ")");
         list.removeAllViews();
+        if (errors.isEmpty() && extraText == null) {
+            // docked with nothing to report (Unity's "No errors" console)
+            TextView none = Ui.text(c, Tr.t("console_empty", "No errors. Press Play to build and run the scene."), 13, Ui.TEXT_3);
+            none.setPadding(Ui.dp(c, 4), Ui.dp(c, 12), Ui.dp(c, 4), Ui.dp(c, 12));
+            list.addView(none, Ui.matchWrap());
+        }
         for (BuildError e : errors) list.addView(row(c, e, land), rowParams(c));
         if (extraText != null) {
             TextView t = Ui.text(c, extraText, 12.5f, Ui.TEXT);
