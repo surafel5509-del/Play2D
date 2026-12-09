@@ -723,6 +723,7 @@ public class ProjectsHomeView extends FrameLayout {
     /** A colored rounded card: the project's picture on top (taken when it was closed), its name and date under it. */
     private View projectCard(File project, String date) {
         int[] col = CARD_COLORS[(project.getName().hashCode() & 0x7fffffff) % CARD_COLORS.length];
+        final int hash = project.getName().hashCode() & 0x7fffffff;
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(6), dp(6), dp(6), dp(2));
@@ -738,7 +739,10 @@ public class ProjectsHomeView extends FrameLayout {
         RatioFrame preview = new RatioFrame(activity, 16f / 9f, dp(14));
         android.widget.ImageView iv = new android.widget.ImageView(activity);
         iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-        iv.setImageResource(PLACEHOLDERS[(project.getName().hashCode() & 0x7fffffff) % PLACEHOLDERS.length]);
+        // until the real picture is decoded: the project's own first scene, drawn from its JSON
+        iv.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, col));
+        iv.setImageResource(PLACEHOLDERS[hash % PLACEHOLDERS.length]);
         preview.addView(iv, new FrameLayout.LayoutParams(-1, -1));
         // a soft shade at the bottom of the picture
         View shade = new View(activity);
@@ -747,14 +751,19 @@ public class ProjectsHomeView extends FrameLayout {
         preview.addView(shade, new FrameLayout.LayoutParams(-1, -1));
         card.addView(preview, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
         File pic = com.star4droid.star2d.Helpers.ProjectPreview.file(project);
-        if (pic.isFile()) {
-            final long stamp = pic.lastModified();
-            iv.setTag(stamp);
-            com.star4droid.star2d.suda.Suda3D.IO.execute(() -> {
-                android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(pic.getAbsolutePath());
-                if (b != null) ui.post(() -> { if (Long.valueOf(stamp).equals(iv.getTag())) iv.setImageBitmap(b); });
-            });
-        }
+        final Object token = new Object();
+        iv.setTag(token);
+        final long stamp = pic.isFile() ? pic.lastModified() : 0L;
+        com.star4droid.star2d.suda.Suda3D.IO.execute(() -> {
+            // the canvas picture saved when the project was closed wins; otherwise compose its first scene
+            android.graphics.Bitmap b = null;
+            if (stamp != 0L) b = android.graphics.BitmapFactory.decodeFile(pic.getAbsolutePath());
+            if (b == null) b = projectPreview(project, 320, 180, stamp);
+            if (b != null) {
+                final android.graphics.Bitmap shot = b;
+                ui.post(() -> { if (iv.getTag() == token) { iv.setBackground(null); iv.setImageBitmap(shot); } });
+            }
+        });
 
         LinearLayout info = new LinearLayout(activity);
         info.setOrientation(LinearLayout.HORIZONTAL);
@@ -764,15 +773,14 @@ public class ProjectsHomeView extends FrameLayout {
         texts.setOrientation(LinearLayout.VERTICAL);
         TextView name = new TextView(activity);
         name.setText(project.getName());
-        name.setTextColor(0xFFFFFFFF);
+        name.setTextColor(Ui.TEXT);
         name.setTextSize(15);
         name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        name.setShadowLayer(dp(2), 0, dp(1), 0x55000000);
         TextView when = new TextView(activity);
         when.setText(date);
-        when.setTextColor(0xD9FFFFFF);
+        when.setTextColor(Ui.TEXT_3);
         when.setTextSize(11.5f);
         when.setSingleLine(true);
         texts.addView(name);
@@ -780,9 +788,9 @@ public class ProjectsHomeView extends FrameLayout {
         info.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         android.widget.ImageView menu = new android.widget.ImageView(activity);
         menu.setImageResource(R.drawable.ic_s2_more);
-        menu.setColorFilter(0xFFFFFFFF);
+        menu.setColorFilter(Ui.TEXT_2);
         menu.setPadding(dp(9), dp(9), dp(9), dp(9));
-        menu.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null));
+        menu.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), null, Ui.rounded(0xFFFFFFFF, dp(18))));
         menu.setContentDescription(T("home_project_menu", "Project options"));
         menu.setOnClickListener(v -> showProjectMenu(project, menu));
         com.star4droid.star2d.ui.Motion.press(menu, 0.85f);
@@ -973,6 +981,79 @@ public class ProjectsHomeView extends FrameLayout {
         return out;
     }
 
+    /**
+     * A preview composed from the project's own first scene, for projects that were never opened on a device
+     * (a project imported or created from a template has no saved canvas picture yet). Same drawing as
+     * {@link #templatePreview}, but the scene and its pictures are read from the project folder on disk.
+     * Null when there is nothing to draw. Runs off the UI thread.
+     */
+    static android.graphics.Bitmap projectPreview(File project, int pw, int ph, long stamp) {
+        java.util.HashMap<String, android.graphics.Bitmap> cache = PROJECT_ICONS;
+        // the key holds the saved picture's stamp, so a project that was opened again gets a fresh compose
+        String key = project.getAbsolutePath() + "#" + stamp;
+        if (cache.containsKey(key)) return cache.get(key);
+        android.graphics.Bitmap out = null;
+        try {
+            File scenesDir = new File(project, "scenes");
+            String sceneName = null;
+            String[] names = scenesDir.list();
+            if (names != null) {
+                java.util.Arrays.sort(names);
+                for (String n : names) if (new File(scenesDir, n).isFile()) { sceneName = n; break; }
+            }
+            if (sceneName == null) return null;
+            String scene = new String(readAll(new java.io.FileInputStream(new File(scenesDir, sceneName))), "UTF-8");
+            com.google.gson.JsonArray items = com.google.gson.JsonParser.parseString(scene).getAsJsonArray();
+            com.google.gson.JsonObject cfg = new com.google.gson.JsonObject();
+            File cfgFile = new File(project, "configs/" + sceneName + ".json");
+            if (cfgFile.isFile()) {
+                try {
+                    cfg = com.google.gson.JsonParser.parseString(
+                            new String(readAll(new java.io.FileInputStream(cfgFile)), "UTF-8")).getAsJsonObject();
+                } catch (Throwable ignored) {}
+            }
+            float w = 1600, h = 720;
+            try { w = (float) cfg.get("logicWidth").getAsDouble(); h = (float) cfg.get("logicHeight").getAsDouble(); } catch (Throwable ignored) {}
+            if (w <= 0 || h <= 0) { w = 1600; h = 720; }
+            int width = pw, height = Math.max(90, Math.round(pw * h / w));
+            out = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(out);
+            cv.drawColor(sceneColor(cfg));
+            float sx = width / w, sy = height / h;
+            for (int i = 0; i < items.size() && i < 40; i++) {
+                com.google.gson.JsonObject it = items.get(i).getAsJsonObject();
+                String img = it.has("image") && !it.get("image").isJsonNull() ? it.get("image").getAsString() : "";
+                if (img == null || img.isEmpty()) continue;
+                File pic = new File(project, "images/" + (img.startsWith("/") ? img.substring(1) : img));
+                if (!pic.isFile()) continue;
+                android.graphics.Bitmap bmp;
+                try {
+                    android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                    o.inSampleSize = 4;
+                    bmp = android.graphics.BitmapFactory.decodeFile(pic.getAbsolutePath(), o);
+                } catch (Throwable e) { continue; }
+                if (bmp == null) continue;
+                float x = num(it, "x"), y = num(it, "y"), iw = num(it, "width"), ih = num(it, "height");
+                if (iw <= 0 || ih <= 0) { bmp.recycle(); continue; }
+                android.graphics.Rect dst = new android.graphics.Rect(
+                        Math.round(x * sx), Math.round(height - (y + ih) * sy),
+                        Math.round((x + iw) * sx), Math.round(height - y * sy));
+                cv.drawBitmap(bmp, null, dst, null);
+                bmp.recycle();
+            }
+        } catch (Throwable t) {
+            out = null;
+        }
+        if (out != null) {
+            if (cache.size() > 24) { // a list of projects, not a photo album
+                for (android.graphics.Bitmap old : cache.values()) if (old != out && !old.isRecycled()) old.recycle();
+                cache.clear();
+            }
+            cache.put(key, out);
+        }
+        return out;
+    }
+
     private static float num(com.google.gson.JsonObject o, String k) {
         try { return (float) o.get(k).getAsDouble(); } catch (Throwable t) { return 0f; }
     }
@@ -1005,6 +1086,8 @@ public class ProjectsHomeView extends FrameLayout {
     }
 
     private static final java.util.HashMap<String, android.graphics.Bitmap> TEMPLATE_ICONS = new java.util.HashMap<>();
+    /** Composed scene previews of the projects, keyed by folder (see {@link #projectPreview}). */
+    private static final java.util.HashMap<String, android.graphics.Bitmap> PROJECT_ICONS = new java.util.HashMap<>();
 
     /** {title, tag, description} for an example folder. */
     private String[] templateInfo(String folder) {

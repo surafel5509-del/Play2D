@@ -97,7 +97,19 @@ default void onShown() / onHidden()
 
 ---
 
-## 5. Touch rules
+## 5. Strings
+
+Two layers, both keyed by the same name:
+
+* `res/values/strings.xml` — for the few XML layouts that still exist (home cards, editor dialogs).
+* `assets/i18n/strings.properties` (+ `strings_en_GB`, `_ar_SD`, `_fr_US`, `_br_US`, `_ru_US`, `_es_US`) — the
+  runtime dictionary read by `Tr.t(key)`; Java always passes the English default: `Tr.t("ui_snap", "Snap to grid")`.
+  `Tr.t` normalises `"Snap to grid"` → `snapToGrid`-style keys, so prefer an explicit key.
+
+A new string goes into **both** (and into `strings.properties` + `strings_en_GB.properties` at minimum, so a
+translator can find it). Never ship a literal in Java.
+
+## 6. Touch rules
 
 * Any tap target ≥ 44dp (`Ui.buttonDp` returns 36/44/52 depending on the icon-size setting).
 * Primary tap = select / act. Long press = context menu (`IconMenu` / `IconPopupMenu`).
@@ -107,7 +119,7 @@ default void onShown() / onHidden()
 
 ---
 
-## 6. Icons
+## 7. Icons
 
 * Add a new glyph as a 24×24 `ic_s2_<name>.xml` vector (Material/Unity-like geometry, single path).
 * If a Fluent icon `fl_<name>` exists it is used automatically; colour icons keep their own tint.
@@ -116,7 +128,7 @@ default void onShown() / onHidden()
 
 ---
 
-## 7. Adding a screen (checklist)
+## 8. Adding a screen (checklist)
 
 1. Background `Ui.BG` (or `@color/s2_bg`), surfaces `Ui.SURFACE` / `@drawable/s2_surface`.
 2. Headings with `Ui.sectionLabel` / `S2.Label`, titles with `S2.Title`.
@@ -128,7 +140,7 @@ default void onShown() / onHidden()
 
 ---
 
-## 8. Engine features referenced by this UI (do not rename)
+## 9. Engine features referenced by this UI (do not rename)
 
 * `LibgdxEditor.showGrids/isShowingGrids/getGridSizeX/getGridSizeY/setSnapStep/setScale/getZoom/
   getSceneWidth/getSceneHeight/isLandscape`
@@ -138,11 +150,11 @@ default void onShown() / onHidden()
 
 ---
 
-## 9. Progress
+## 10. Progress
 
 See `docs/UI_PROGRESS.md` for what is implemented, what still needs a device pass and how it was verified.
 
-## 10. Build
+## 11. Build
 
 `./gradlew :app:assembleDebug` (JDK 21, Android SDK). The repository ships no offline SDK, so a
 sandbox without one cannot compile; the UI work in this branch was verified by full-file Java parsing
