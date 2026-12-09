@@ -183,6 +183,12 @@ public class AnimationActivity extends AppCompatActivity {
 		});
 	}
 	
+	/** One of the grey containers of the layout -> the editor's surface color, with the design radius. */
+	private void styleSheet(View v){
+		if(v == null) return;
+		v.setBackground(com.star4droid.star2d.ui.Ui.rounded(com.star4droid.star2d.ui.Ui.SURFACE, com.star4droid.star2d.ui.Ui.dp(this, 12), com.star4droid.star2d.ui.Ui.BORDER, Math.max(1, com.star4droid.star2d.ui.Ui.dp(this, 1))));
+	}
+
 	private void initializeLogic() {
 		/**/
 		/*
@@ -191,6 +197,11 @@ public class AnimationActivity extends AppCompatActivity {
 		xx.setCornerRadii(new float[] { (float)(25), (float)(25), (float)(25), (float)(25), (float)(0),(float)(0),(float)(0),(float)(0) }); //LeftTop, //RightTop, //RightBottom, //LeftBottom,
 		textview1.setBackground(xx);
 		*/
+		// the sheets behind the controls (the layout ships dark greys; the editor's surfaces are neutral charcoal)
+		findViewById(R.id.linear1).setBackgroundColor(com.star4droid.star2d.ui.Ui.BG);
+		styleSheet(findViewById(R.id.out));
+		styleSheet(findViewById(R.id.linear2));
+		styleSheet(findViewById(R.id.linear9));
 		path = getIntent().getStringExtra("path");
 		animationsList.setAdapter(new AnimationsListAdapter(anims));
 		imgsPath = getIntent().getStringExtra("imgs");
@@ -376,6 +387,14 @@ public class AnimationActivity extends AppCompatActivity {
 			return _data.get(_index);
 		}
 		
+		/** A small rounded action chip (backup / export / delete) on the row card. */
+		private android.graphics.drawable.Drawable actionChip(int color){
+			android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+			g.setColor(color);
+			g.setCornerRadius(com.star4droid.star2d.ui.Ui.dp(AnimationActivity.this, 12));
+			return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), g, null);
+		}
+
 		@Override
 		public long getItemId(int _index) {
 			return _index;
@@ -399,10 +418,11 @@ public class AnimationActivity extends AppCompatActivity {
 			final ImageView imageview3 = _view.findViewById(R.id.imageview3);
 			final ImageView imageview4 = _view.findViewById(R.id.imageview4);
 			
-			linear1.setBackground(new GradientDrawable() { public GradientDrawable getIns(int a, int b, int c, int d) { this.setCornerRadius(a); this.setStroke(b, c); this.setColor(d); return this; } }.getIns(15, 0, 0xFFFFB300, 0xFF222222));
-			backupLin.setBackground(new GradientDrawable() { public GradientDrawable getIns(int a, int b, int c, int d) { this.setCornerRadius(a); this.setStroke(b, c); this.setColor(d); return this; } }.getIns(15, 0, 0xFFFFB300, 0xFF515151));
-			export.setBackground(new GradientDrawable() { public GradientDrawable getIns(int a, int b, int c, int d) { this.setCornerRadius(a); this.setStroke(b, c); this.setColor(d); return this; } }.getIns(15, 0, 0xFFFFB300, 0xFF515151));
-			delLin.setBackground(new GradientDrawable() { public GradientDrawable getIns(int a, int b, int c, int d) { this.setCornerRadius(a); this.setStroke(b, c); this.setColor(d); return this; } }.getIns(15, 0, 0xFFFFB300, 0xFF515151));
+			// the file rows: one card surface, the amber rule the animation editor already uses for its "clip" accent
+			linear1.setBackground(com.star4droid.star2d.ui.Ui.rounded(com.star4droid.star2d.ui.Ui.SURFACE, com.star4droid.star2d.ui.Ui.dp(this, 12), 0xFFFFB300, Math.max(1, com.star4droid.star2d.ui.Ui.dp(this, 1))));
+			backupLin.setBackground(actionChip(0xFF2962FF));
+			export.setBackground(actionChip(0xFF00897B));
+			delLin.setBackground(actionChip(0xFFC62828));
 			backupLin.setVisibility(View.GONE);
 			if (_data.get(_position).get("name").toString().equals("...")) {
 				imageview1.setImageResource(R.drawable.right_icon);
