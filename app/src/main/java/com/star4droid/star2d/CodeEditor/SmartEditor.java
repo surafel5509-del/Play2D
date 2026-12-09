@@ -247,6 +247,15 @@ public final class SmartEditor {
         showExternal(one);
     }
 
+    /** The problems button of the editor bar: the list, or "no problems" when the checker is happy. */
+    public void showProblems() {
+        if (errors.isEmpty()) {
+            com.star4droid.star2d.ui.Ui.toast(activity, Tr.t("ui_no_problems", "No problems found in this file"));
+            return;
+        }
+        showErrorList();
+    }
+
     private void showErrorList() {
         final List<BuildError> all = new ArrayList<>(errors);
         if (all.isEmpty()) return;

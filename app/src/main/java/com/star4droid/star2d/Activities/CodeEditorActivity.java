@@ -68,15 +68,41 @@ public class CodeEditorActivity extends AppCompatActivity {
 			findViewById(R.id.linear3).setBackgroundColor(com.star4droid.star2d.ui.Ui.SURFACE);
 			findViewById(R.id.linear5).setBackgroundColor(com.star4droid.star2d.ui.Ui.BORDER);
 			findViewById(R.id.hint_bar).setBackgroundColor(com.star4droid.star2d.ui.Ui.SURFACE_2);
+			// symbols strip + the keyboard bar share the surface, so the code area is the only inset pane
+			View symbols = findViewById(R.id.symbols);
+			if(symbols != null) ((View)symbols.getParent().getParent()).setBackgroundColor(com.star4droid.star2d.ui.Ui.SURFACE);
 			View sv = findViewById(R.id.save);
 			sv.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40FFFFFF),
 					com.star4droid.star2d.ui.Ui.accentGradient(this, r8), null));
+			sv.setMinimumHeight(com.star4droid.star2d.ui.Ui.dp(this, 44)); // a full touch target, not a 30dp pill
 			com.star4droid.star2d.ui.Motion.press(sv, 0.95f);
-			for(int id : new int[]{R.id.info, R.id.format, R.id.rotate, R.id.back, R.id.keyboard}){
-				View b = findViewById(id);
-				if(b == null) continue;
-				b.setBackground(com.star4droid.star2d.ui.Ui.ripple(0, r8));
-				com.star4droid.star2d.ui.Motion.press(b, 0.86f);
+			// the toolbar buttons: one size (the icon-size setting), one state background, a spoken name
+			int size = com.star4droid.star2d.ui.Ui.dp(this, com.star4droid.star2d.ui.Ui.buttonDp(this));
+			int pad = Math.max(0, (size - com.star4droid.star2d.ui.Ui.dp(this, com.star4droid.star2d.ui.Ui.iconDp(this))) / 2);
+			// keyed by the id already in the layout; the label is the Tr dictionary (same text as the editor shell)
+			int[] ids = {R.id.info, R.id.format, R.id.rotate, R.id.back, R.id.keyboard};
+			String[] labels = {com.star4droid.star2d.ui.Tr.t("ui_errors", "Problems"),
+					com.star4droid.star2d.ui.Tr.t("code_format", "Format code"),
+					com.star4droid.star2d.ui.Tr.t("changeOrienation", "Change orientation"),
+					com.star4droid.star2d.ui.Tr.t("back", "Back"),
+					com.star4droid.star2d.ui.Tr.t("ui_keyboard", "Show / hide the keyboard")};
+			for(int i = 0; i < ids.length; i++){
+				View v = findViewById(ids[i]);
+				if(v == null) continue;
+				String label = labels[i];
+				v.setBackground(com.star4droid.star2d.ui.Ui.toggleBg(this));
+				v.setPadding(pad, pad, pad, pad);
+				v.setContentDescription(label);
+				v.setMinimumWidth(size);
+				v.setMinimumHeight(size);
+				if(v.getLayoutParams() != null){
+					v.getLayoutParams().width = size;
+					v.getLayoutParams().height = size;
+					v.requestLayout();
+				}
+				if(android.os.Build.VERSION.SDK_INT >= 26 && label != null) v.setTooltipText(label);
+				v.setOnLongClickListener(x -> { com.star4droid.star2d.ui.Ui.toast(this, label); return true; });
+				com.star4droid.star2d.ui.Motion.press(v, 0.86f);
 			}
 		} catch(Throwable ignored){}
 	}
@@ -159,7 +185,7 @@ public class CodeEditorActivity extends AppCompatActivity {
 			int pd = Utils.convertPixelsToDp(this,8);
 			int hg = Utils.convertPixelsToDp(this,40);
 			int wd = Utils.convertPixelsToDp(this,50);
-			text.setTextColor(Color.WHITE);
+			text.setTextColor(com.star4droid.star2d.ui.Ui.TEXT);
 			text.setPadding(pd,pd,pd,pd);
 			text.setLayoutParams(new LinearLayout.LayoutParams(wd,hg));
 			text.setText(c+"");
@@ -218,6 +244,14 @@ public class CodeEditorActivity extends AppCompatActivity {
 		} catch(Error | Exception ex){
 			
 		}
+		// the problems button in the bar: the same list the error badge opens (nothing goes unchecked)
+		findViewById(R.id.info).setOnClickListener(v->{
+			if(smart == null){
+				com.star4droid.star2d.ui.Ui.toast(this, com.star4droid.star2d.ui.Tr.t("ui_checking", "Checking the code…"));
+				return;
+			}
+			smart.showProblems();
+		});
 		// Format: re-indent and space the Java code (ECJ-based formatter, no extra libraries). One undo step.
 		findViewById(R.id.format).setOnClickListener(v->{
 			String src = editor.getText().toString();
