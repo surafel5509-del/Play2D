@@ -726,12 +726,12 @@ public class ProjectsHomeView extends FrameLayout {
         final int hash = project.getName().hashCode() & 0x7fffffff;
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(6), dp(6), dp(6), dp(2));
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, col);
-        // restrained card: one radius of the design system, a hairline border and a low elevation
+        card.setPadding(dp(6), dp(6), dp(6), dp(3));
+        // restrained card: the surface token, one radius of the design system, a hairline border, low elevation
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(Ui.SURFACE);
         bg.setCornerRadius(dp(14));
-        bg.setStroke(Math.max(1, dp(1)), 0x33FFFFFF);
+        bg.setStroke(Math.max(1, dp(1)), Ui.BORDER);
         card.setBackground(bg);
         card.setClipToOutline(true);
         card.setElevation(dp(2));
@@ -750,6 +750,23 @@ public class ProjectsHomeView extends FrameLayout {
                 new int[]{0x00000000, 0x33000000}));
         preview.addView(shade, new FrameLayout.LayoutParams(-1, -1));
         card.addView(preview, new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // a 2D/3D mark in the corner of the picture, read from the project's first scene
+        android.widget.ImageView kind = new android.widget.ImageView(activity);
+        FrameLayout.LayoutParams klp = new FrameLayout.LayoutParams(dp(22), dp(22));
+        klp.gravity = android.view.Gravity.TOP | android.view.Gravity.END;
+        klp.setMargins(0, dp(6), dp(6), 0);
+        kind.setLayoutParams(klp);
+        kind.setPadding(dp(4), dp(4), dp(4), dp(4));
+        kind.setImageResource(R.drawable.ic_s2_cube);
+        kind.setColorFilter(0xFF64B5F6);
+        kind.setBackground(Ui.rounded(0x99000000, dp(11)));
+        kind.setVisibility(View.GONE);
+        preview.addView(kind);
+        final ImageView kindMark = kind;
+        io.execute(() -> {
+            boolean three = is3DProject(project);
+            ui.post(() -> { if (iv.getTag() == token && three) kindMark.setVisibility(View.VISIBLE); });
+        });
         File pic = com.star4droid.star2d.Helpers.ProjectPreview.file(project);
         final Object token = new Object();
         iv.setTag(token);
@@ -758,7 +775,7 @@ public class ProjectsHomeView extends FrameLayout {
             // the canvas picture saved when the project was closed wins; otherwise compose its first scene
             android.graphics.Bitmap b = null;
             if (stamp != 0L) b = android.graphics.BitmapFactory.decodeFile(pic.getAbsolutePath());
-            if (b == null) b = projectPreview(project, 320, 180, stamp);
+            if (b == null) b = projectPreview(project, 384, stamp);
             if (b != null) {
                 final android.graphics.Bitmap shot = b;
                 ui.post(() -> { if (iv.getTag() == token) { iv.setBackground(null); iv.setImageBitmap(shot); } });
@@ -938,42 +955,15 @@ public class ProjectsHomeView extends FrameLayout {
         android.graphics.Bitmap out = null;
         try {
             String base = "files/examples/" + folder + "/";
-            String sceneName = "scene1";
-            String[] scenes = a.getAssets().list(base + "scenes");
-            if (scenes != null && scenes.length > 0) sceneName = scenes[0];
+            String sceneName = pickScene(a.getAssets().list(base + "scenes"));
+            if (sceneName == null) return null;
             String scene = new String(readAll(a.getAssets().open(base + "scenes/" + sceneName)), "UTF-8");
-            com.google.gson.JsonArray items = com.google.gson.JsonParser.parseString(scene).getAsJsonArray();
-            com.google.gson.JsonObject cfg = com.google.gson.JsonParser.parseString(
-                    new String(readAll(a.getAssets().open(base + "configs/" + sceneName + ".json")), "UTF-8")).getAsJsonObject();
-            float w = 1600, h = 720;
-            try { w = (float) cfg.get("logicWidth").getAsDouble(); h = (float) cfg.get("logicHeight").getAsDouble(); } catch (Throwable ignored) {}
-            if (w <= 0 || h <= 0) { w = 1600; h = 720; }
-            int pw = 320, ph = Math.max(90, Math.round(pw * h / w));
-            out = android.graphics.Bitmap.createBitmap(pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas cv = new android.graphics.Canvas(out);
-            cv.drawColor(sceneColor(cfg));
-            float sx = pw / w, sy = ph / h;
-            for (int i = 0; i < items.size() && i < 40; i++) {
-                com.google.gson.JsonObject it = items.get(i).getAsJsonObject();
-                String img = it.has("image") && !it.get("image").isJsonNull() ? it.get("image").getAsString() : "";
-                if (img == null || img.isEmpty()) continue;
-                String file = "images" + (img.startsWith("/") ? "" : "/") + img;
-                android.graphics.Bitmap bmp;
-                try {
-                    android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
-                    o.inSampleSize = 4;
-                    bmp = android.graphics.BitmapFactory.decodeStream(a.getAssets().open(base + file), null, o);
-                } catch (Throwable e) { continue; }
-                if (bmp == null) continue;
-                float x = num(it, "x"), y = num(it, "y"), iw = num(it, "width"), ih = num(it, "height");
-                if (iw <= 0 || ih <= 0) continue;
-                // the scene is drawn y-up, Android y-down
-                android.graphics.Rect dst = new android.graphics.Rect(
-                        Math.round(x * sx), Math.round(ph - (y + ih) * sy),
-                        Math.round((x + iw) * sx), Math.round(ph - y * sy));
-                cv.drawBitmap(bmp, null, dst, null);
-                bmp.recycle();
-            }
+            com.google.gson.JsonObject cfg = new com.google.gson.JsonObject();
+            try {
+                cfg = com.google.gson.JsonParser.parseString(
+                        new String(readAll(a.getAssets().open(base + "configs/" + sceneName + ".json")), "UTF-8")).getAsJsonObject();
+            } catch (Throwable ignored) {} // a scene without a config still previews, on the default color
+            out = renderScene(scene, cfg, 384, (path, opts) -> a.getAssets().open(base + "images/" + path));
         } catch (Throwable t) {
             out = null;
         }
@@ -981,13 +971,40 @@ public class ProjectsHomeView extends FrameLayout {
         return out;
     }
 
+    /** The scene a card previews: the first one the engine would open (scene1 / main), else the first by name. */
+    private static String pickScene(String[] names) {
+        if (names == null || names.length == 0) return null;
+        java.util.Arrays.sort(names);
+        for (String want : new String[]{"scene1", "main", "scene"})
+            for (String n : names) if (n.equalsIgnoreCase(want)) return n;
+        return names[0];
+    }
+
+    /** True when the project's first scene is a 3D one (configs/&lt;scene&gt;.json has a 3D model, not just pictures). */
+    static boolean is3DProject(File project) {
+        try {
+            String scene = pickScene(new File(project, "scenes").list());
+            if (scene == null) return false;
+            File cfgFile = new File(project, "configs/" + scene + ".json");
+            if (!cfgFile.isFile()) return false;
+            com.google.gson.JsonObject cfg = com.google.gson.JsonParser.parseString(
+                    new String(readAll(new java.io.FileInputStream(cfgFile)), "UTF-8")).getAsJsonObject();
+            for (String k : new String[]{"sceneType", "type"})
+                if (cfg.has(k) && cfg.get(k).isJsonPrimitive() && "3D".equalsIgnoreCase(cfg.get(k).getAsString()))
+                    return true;
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /**
      * A preview composed from the project's own first scene, for projects that were never opened on a device
      * (a project imported or created from a template has no saved canvas picture yet). Same drawing as
      * {@link #templatePreview}, but the scene and its pictures are read from the project folder on disk.
-     * Null when there is nothing to draw. Runs off the UI thread.
+     * Null when there is nothing to draw. Runs off the UI thread; the bitmap keeps the scene's own aspect.
      */
-    static android.graphics.Bitmap projectPreview(File project, int pw, int ph, long stamp) {
+    static android.graphics.Bitmap projectPreview(File project, int pw, long stamp) {
         java.util.HashMap<String, android.graphics.Bitmap> cache = PROJECT_ICONS;
         // the key holds the saved picture's stamp, so a project that was opened again gets a fresh compose
         String key = project.getAbsolutePath() + "#" + stamp;
@@ -995,15 +1012,10 @@ public class ProjectsHomeView extends FrameLayout {
         android.graphics.Bitmap out = null;
         try {
             File scenesDir = new File(project, "scenes");
-            String sceneName = null;
-            String[] names = scenesDir.list();
-            if (names != null) {
-                java.util.Arrays.sort(names);
-                for (String n : names) if (new File(scenesDir, n).isFile()) { sceneName = n; break; }
-            }
+            String sceneName = pickScene(scenesDir.list());
             if (sceneName == null) return null;
-            String scene = new String(readAll(new java.io.FileInputStream(new File(scenesDir, sceneName))), "UTF-8");
-            com.google.gson.JsonArray items = com.google.gson.JsonParser.parseString(scene).getAsJsonArray();
+            File sceneFile = new File(scenesDir, sceneName);
+            String scene = new String(readAll(new java.io.FileInputStream(sceneFile)), "UTF-8");
             com.google.gson.JsonObject cfg = new com.google.gson.JsonObject();
             File cfgFile = new File(project, "configs/" + sceneName + ".json");
             if (cfgFile.isFile()) {
@@ -1012,40 +1024,13 @@ public class ProjectsHomeView extends FrameLayout {
                             new String(readAll(new java.io.FileInputStream(cfgFile)), "UTF-8")).getAsJsonObject();
                 } catch (Throwable ignored) {}
             }
-            float w = 1600, h = 720;
-            try { w = (float) cfg.get("logicWidth").getAsDouble(); h = (float) cfg.get("logicHeight").getAsDouble(); } catch (Throwable ignored) {}
-            if (w <= 0 || h <= 0) { w = 1600; h = 720; }
-            int width = pw, height = Math.max(90, Math.round(pw * h / w));
-            out = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas cv = new android.graphics.Canvas(out);
-            cv.drawColor(sceneColor(cfg));
-            float sx = width / w, sy = height / h;
-            for (int i = 0; i < items.size() && i < 40; i++) {
-                com.google.gson.JsonObject it = items.get(i).getAsJsonObject();
-                String img = it.has("image") && !it.get("image").isJsonNull() ? it.get("image").getAsString() : "";
-                if (img == null || img.isEmpty()) continue;
-                File pic = new File(project, "images/" + (img.startsWith("/") ? img.substring(1) : img));
-                if (!pic.isFile()) continue;
-                android.graphics.Bitmap bmp;
-                try {
-                    android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
-                    o.inSampleSize = 4;
-                    bmp = android.graphics.BitmapFactory.decodeFile(pic.getAbsolutePath(), o);
-                } catch (Throwable e) { continue; }
-                if (bmp == null) continue;
-                float x = num(it, "x"), y = num(it, "y"), iw = num(it, "width"), ih = num(it, "height");
-                if (iw <= 0 || ih <= 0) { bmp.recycle(); continue; }
-                android.graphics.Rect dst = new android.graphics.Rect(
-                        Math.round(x * sx), Math.round(height - (y + ih) * sy),
-                        Math.round((x + iw) * sx), Math.round(height - y * sy));
-                cv.drawBitmap(bmp, null, dst, null);
-                bmp.recycle();
-            }
+            final File images = new File(project, "images");
+            out = renderScene(scene, cfg, pw, (path, opts) -> new java.io.FileInputStream(new File(images, path)));
         } catch (Throwable t) {
             out = null;
         }
         if (out != null) {
-            if (cache.size() > 24) { // a list of projects, not a photo album
+            if (cache.size() > 12) { // a list of projects, not a photo album
                 for (android.graphics.Bitmap old : cache.values()) if (old != out && !old.isRecycled()) old.recycle();
                 cache.clear();
             }
@@ -1054,20 +1039,82 @@ public class ProjectsHomeView extends FrameLayout {
         return out;
     }
 
+    /** Opens a picture named by a scene item (relative to images/). */
+    private interface PictureSource {
+        java.io.InputStream open(String path, android.graphics.BitmapFactory.Options opts) throws java.io.IOException;
+    }
+
+    /**
+     * Draws one scene (its JSON and its config) into a small bitmap: the scene color, then every picture at the
+     * place the engine would draw it. The scene coordinates are y-up and the bitmap is y-down, so the vertical
+     * edge is flipped. Shared by the template gallery (assets) and the project cards (a project folder).
+     * Null when the scene can't be read. Runs off the UI thread; never throws.
+     */
+    private static android.graphics.Bitmap renderScene(String sceneJson, com.google.gson.JsonObject cfg, int pw,
+                                                       PictureSource source) {
+        try {
+            com.google.gson.JsonArray items = com.google.gson.JsonParser.parseString(sceneJson).getAsJsonArray();
+            float w = 1600, h = 720;
+            try { w = (float) cfg.get("logicWidth").getAsDouble(); h = (float) cfg.get("logicHeight").getAsDouble(); } catch (Throwable ignored) {}
+            if (w <= 0 || h <= 0) { w = 1600; h = 720; }
+            int width = Math.max(64, pw), height = Math.max(48, Math.round(width * h / w));
+            android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(out);
+            cv.drawColor(0xFF1B1E24); // the scene color can be translucent; the card is not
+            cv.drawColor(sceneColor(cfg));
+            float sx = width / w, sy = height / h;
+            for (int i = 0; i < items.size() && i < 60; i++) {
+                com.google.gson.JsonObject it = items.get(i).getAsJsonObject();
+                String img = it.has("image") && !it.get("image").isJsonNull() ? it.get("image").getAsString() : "";
+                if (img.isEmpty()) continue;
+                float x = num(it, "x"), y = num(it, "y"), iw = num(it, "width"), ih = num(it, "height");
+                if (iw <= 0 || ih <= 0) continue;
+                android.graphics.Bitmap bmp;
+                try {
+                    android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                    o.inSampleSize = 2;
+                    java.io.InputStream in = source.open(img.startsWith("/") ? img.substring(1) : img, o);
+                    bmp = android.graphics.BitmapFactory.decodeStream(in, null, o);
+                    if (in != null) in.close();
+                } catch (Throwable e) {
+                    continue; // a missing picture is not a reason to lose the whole preview
+                }
+                if (bmp == null) continue;
+                android.graphics.Rect dst = new android.graphics.Rect(
+                        Math.round(x * sx), Math.round(height - (y + ih) * sy),
+                        Math.round((x + iw) * sx), Math.round(height - y * sy));
+                cv.drawBitmap(bmp, null, dst, null);
+                bmp.recycle();
+            }
+            return out;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private static float num(com.google.gson.JsonObject o, String k) {
         try { return (float) o.get(k).getAsDouble(); } catch (Throwable t) { return 0f; }
     }
 
-    /** configs/scene1.json "sceneColor" is AARRGGBB as the editor stores it; a dark slate when it is missing. */
+    /**
+     * configs/&lt;scene&gt;.json "sceneColor", read exactly like the engine's libGDX {@code Color.valueOf}:
+     * "#RRGGBB", "#RRGGBBAA" or "RRGGBBAA" (alpha last). Anything unreadable falls back to the editor's dark
+     * slate instead of libGDX's white, so an empty card never looks like a blank white rectangle.
+     */
     private static int sceneColor(com.google.gson.JsonObject cfg) {
         try {
-            String hex = cfg.get("sceneColor").getAsString();
-            long v = Long.parseLong(hex, 16);
-            if (hex.length() == 8) {
-                int alpha = (int) ((v >> 24) & 0xff);
-                return (alpha << 24) | (int) (v & 0xffffff);
+            String hex = cfg.get("sceneColor").getAsString().trim();
+            if (hex.startsWith("#")) hex = hex.substring(1);
+            if (hex.length() == 3) { // "#ABC" is not a libGDX form, but be kind
+                StringBuilder sb = new StringBuilder();
+                for (char c : hex.toCharArray()) sb.append(c).append(c);
+                hex = sb.toString();
             }
-            return 0xFF000000 | (int) v;
+            if (hex.length() != 6 && hex.length() != 8) return 0xFF1B1E24;
+            long v = Long.parseLong(hex, 16);
+            int rgb = (int) (hex.length() == 8 ? (v >> 8) & 0xffffff : v & 0xffffff);
+            int alpha = hex.length() == 8 ? (int) (v & 0xff) : 0xFF;
+            return (alpha << 24) | rgb;
         } catch (Throwable t) {
             return 0xFF1B1E24;
         }
