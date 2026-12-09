@@ -136,4 +136,6 @@
     <string name="ui_share">Share</string>
     <string name="ui_import">Import</string>
     <string name="ui_new_folder">New folder</string>
+    <string name="ui_console_docked_hint">The console is a dock panel. Open it from the Panels button.</string>
+    <string name="cprev_title">Camera preview</string>
 </resources>

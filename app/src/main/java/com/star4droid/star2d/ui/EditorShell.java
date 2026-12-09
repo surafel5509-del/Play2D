@@ -255,9 +255,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     /** Errors button state: visible when the console has something (or is docked), selected while it is open. */
     private void refreshConsoleButton() {
         if (consoleBtn == null || console == null) return;
+        // always reachable: with nothing to report it opens the console (and hides again with the same tap),
+        // so the button never looks like it does nothing
         boolean docked = consoleDocked();
-        consoleBtn.setVisibility(console.count() > 0 || docked ? VISIBLE : GONE);
+        consoleBtn.setVisibility(VISIBLE);
         consoleBtn.setSelected(docked ? panels.isShowing(consolePanel) : console.isOpen());
+        consoleBtn.setAlpha(console.count() > 0 ? 1f : (console.getVisibility() == VISIBLE ? 0.85f : 0.55f));
     }
 
     /** Remembers the open tabs and the selected one (called by the dock whenever they change). */
@@ -639,16 +642,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         ImageView color = EdIcons.button(c, R.drawable.ic_s2_palette, Tr.t("ui_scene_color", "Scene background color"), v -> sceneColor());
         Tut.tag(color, "tool:color");
         into.addView(color);
-        // 3D scenes: a small window that shows what a scene camera sees (tap again to close it)
-        cameraBtn = EdIcons.button(c, R.drawable.ic_s2_videocam, Tr.t("cprev_title", "Camera preview"), v -> {
-            cameraPreview().toggle();
-            paintCameraBtn();
-        });
-        Tut.tag(cameraBtn, "tool:camera_preview");
-        into.addView(cameraBtn);
-        paintCameraBtn();
-        cameraBtn.setVisibility(GONE); // shown by refresh3DButtons in a 3D scene
-        if (Bridge.ready()) post(this::refresh3DButtons);
         ImageView light = EdIcons.button(c, R.drawable.ic_s2_light, Tr.t("lightSettings", "Light settings"), v -> Bridge.query(() -> Bridge.editor().is3DScene(), is3d -> {
             if (is3d) Scene3DSettings.show(activity);
             else LightSettings.show(activity);
@@ -781,6 +774,15 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         del.setImageTintList(ColorStateList.valueOf(0xFFFF8A80));
         t.addView(del);
         t.addView(EdIcons.button(c, R.drawable.ic_s2_camera, Tr.t("ui_center_camera", "Center camera"), v -> Bridge.gl(() -> Bridge.editor().centerCamera())));
+        // a small window that shows what a scene camera sees (tap again to close it); 3D scenes only
+        cameraBtn = EdIcons.button(c, R.drawable.ic_s2_visibility_frame, Tr.t("cprev_title", "Camera preview"), v -> {
+            cameraPreview().toggle();
+            paintCameraBtn();
+        });
+        Tut.tag(cameraBtn, "tool:camera_preview");
+        t.addView(cameraBtn);
+        paintCameraBtn();
+        if (Bridge.ready()) post(this::refresh3DButtons);
         // 3D scenes only: 3D world / 2D layer switch (the icon shows what is being edited) and the 3D view menu
         layerBtn = EdIcons.button(c, R.drawable.ic_s2_cube, Tr.t("s3v_layer", "Switch 3D world / 2D layer editing"), v -> Bridge.query(() -> {
             com.star4droid.star2d.editor.three.Editor3D e = Bridge.editor().get3D();
@@ -804,6 +806,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             else if (console.getVisibility() == VISIBLE) console.hide();
             else console.reveal();
             refreshConsoleButton();
+        });
+        consoleBtn.setOnLongClickListener(v -> {
+            Ui.toast(c, consoleDocked()
+                    ? Tr.t("ui_console_docked_hint", "The console is a dock panel. Open it from the Panels button.")
+                    : Tr.t("console_grow", "Drag to resize the console"));
+            return true;
         });
         consoleBtn.setImageTintList(ColorStateList.valueOf(0xFFFF8A80));
         t.addView(consoleBtn);
