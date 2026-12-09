@@ -64,7 +64,7 @@ public class BuildConsole extends LinearLayout {
         head.addView(Ui.button(c, 0, Tr.t("console_clear", "Clear"), false, v -> clear()));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(Ui.dp(c, 6), 1);
         head.addView(new View(c), gap);
-        head.addView(Ui.button(c, 0, "✕", false, v -> hide()));
+        head.addView(Ui.button(c, 0, "✕", false, v -> requestClose()));
         addView(head, Ui.matchWrap());
 
         View line = new View(c);
@@ -117,6 +117,25 @@ public class BuildConsole extends LinearLayout {
         if (extraText != null) sb.append(extraText).append('\n');
         return sb.toString().trim();
     }
+
+    /**
+     * The console's own close button: a floating console hides; a docked one closes its tab (the dock would
+     * otherwise keep showing a console the user just dismissed).
+     */
+    public void requestClose() {
+        if (docked && onCloseDock != null) {
+            onCloseDock.run();
+            return;
+        }
+        hide();
+    }
+
+    /** Set by the shell: closes the console's dock tab. */
+    public void setOnCloseDock(Runnable r) {
+        onCloseDock = r;
+    }
+
+    private Runnable onCloseDock;
 
     public void reveal() {
         if (docked) return; // the dock shows the console itself (its tab is open or not)

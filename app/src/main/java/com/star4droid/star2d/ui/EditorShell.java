@@ -166,6 +166,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         console = new BuildConsole(activity);
         console.setOpener(this::openError);
         console.setOnVisibilityChange(this::updateConsoleChip);
+        // its ✕ closes the dock tab while it is docked (a floating console just hides)
+        console.setOnCloseDock(() -> {
+            panels.close(consolePanel);
+            post(this::syncConsoleDock);
+            refreshConsoleButton();
+        });
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         addView(console, cl);
         buildLoadingBar();
