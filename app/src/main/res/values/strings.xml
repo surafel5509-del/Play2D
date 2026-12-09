@@ -142,4 +142,5 @@
     <string name="ui_checking">Checking the code…</string>
     <string name="ui_keyboard">Show / hide the keyboard</string>
     <string name="code_format">Format code</string>
+    <string name="ui_selected_n">%d item(s) selected</string>
 </resources>

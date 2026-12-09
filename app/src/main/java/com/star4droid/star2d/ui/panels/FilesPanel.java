@@ -79,6 +79,29 @@ public class FilesPanel implements PanelHost.Panel {
     @Override public String title() { return logsMode ? Tr.t("ui_logs", "Logs") : Tr.t("ui_files", "Files"); }
     @Override public int icon() { return R.drawable.ic_s2_folder; }
 
+    /** All / none of the files in the current folder, for batch copy, move or delete. */
+    private void toggleSelectAll() {
+        if (picked.isEmpty()) {
+            for (File f : items) picked.add(f);
+        } else {
+            picked.clear();
+        }
+        reload();
+        Ui.toast(shell.activity(), picked.isEmpty()
+                ? Tr.t("ui_clear", "Selection cleared")
+                : String.format(Tr.t("ui_selected_n", "%d item(s) selected"), picked.size()));
+        if (!picked.isEmpty()) pickedMenu(shell.activity());
+    }
+
+    /** The header's select-all button is only there when the folder has something to select. */
+    private void refreshSelectAction() {
+        if (selectAction == null) return;
+        selectAction.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
+        selectAction.setSelected(!picked.isEmpty());
+    }
+
+    private ImageView selectAction;
+
     @Override
     public View[] headerActions(Context c) {
         ImageView view = Ui.iconButton(c, gridMode ? R.drawable.ic_s2_view_list : R.drawable.ic_s2_view_grid, Tr.t("ui_view", "Grid / list"), null);
@@ -102,7 +125,12 @@ public class FilesPanel implements PanelHost.Panel {
             if (projectPath != null) com.star4droid.star2d.ui.CollectionsDialog.show(shell.activity(), new File(projectPath), this::reload);
         });
         com.star4droid.star2d.ui.tutorial.Tut.tag(col, "files:collections");
-        return new View[]{col, paste, imp, create, view};
+        ImageView selectAll = Ui.iconButton(c, R.drawable.ic_s2_select_all,
+                Tr.t("ui_select_all", "Select all in this folder"), v -> toggleSelectAll());
+        com.star4droid.star2d.ui.tutorial.Tut.tag(selectAll, "files:select_all");
+        selectAction = selectAll;
+        refreshSelectAction();
+        return new View[]{col, selectAll, paste, imp, create, view};
     }
 
     public void onEditorChanged() {
@@ -240,6 +268,7 @@ public class FilesPanel implements PanelHost.Panel {
         java.util.Collections.sort(items, (a, b) -> a.isDirectory() != b.isDirectory() ? (a.isDirectory() ? -1 : 1) : a.getName().compareToIgnoreCase(b.getName()));
         adapter.notifyDataSetChanged();
         empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+        refreshSelectAction(); // the header's select-all entry is only useful when there are files
         // breadcrumb
         crumbs.removeAllViews();
         ArrayList<File> chain = new ArrayList<>();
@@ -872,6 +901,20 @@ public class FilesPanel implements PanelHost.Panel {
     // ------------------------------------------------------------ clipboard (copy / cut / paste)
 
     /** Copies (or moves, after Cut) the picked files into {@code to}; a name already there gets " (2)". */
+    /** Puts the picked files on the clipboard (copy or cut) and tells the header, so Paste is one tap away. */
+    private void copyPicked(Context c, boolean cut) {
+        int n = picked.size();
+        clipboard.clear();
+        clipboard.addAll(picked);
+        clipboardCut = cut;
+        picked.clear();
+        Ui.toast(c, String.format(Tr.t(cut ? "ui_cut_n" : "ui_copied_n",
+                cut ? "Cut %d item(s)" : "Copied %d item(s)"), n)
+                + " · " + Tr.t("ui_paste_hint", "Open the target folder and use Paste"));
+        shell.panels.refreshHeader();
+        reload();
+    }
+
     private void pasteInto(Context c, final File to) {
         if (clipboard.isEmpty() || to == null || !to.isDirectory()) {
             Ui.toast(c, Tr.t("ui_clip_empty", "Nothing to paste"));
@@ -955,24 +998,8 @@ public class FilesPanel implements PanelHost.Panel {
     private void pickedMenu(Context c) {
         com.star4droid.star2d.ui.IconMenu m = new com.star4droid.star2d.ui.IconMenu(c);
         final int n = picked.size();
-        m.add(R.drawable.ic_s2_copy, Tr.t("ui_copy", "Copy") + " (" + n + ")", () -> {
-            clipboard.clear();
-            clipboard.addAll(picked);
-            clipboardCut = false;
-            picked.clear();
-            Ui.toast(c, Tr.t("ui_copied_n", "Copied") + " · " + n);
-            shell.panels.refreshHeader();
-            reload();
-        });
-        m.add(R.drawable.ic_s2_crop_free, Tr.t("ui_cut", "Cut") + " (" + n + ")", () -> {
-            clipboard.clear();
-            clipboard.addAll(picked);
-            clipboardCut = true;
-            picked.clear();
-            Ui.toast(c, Tr.t("ui_cut_n", "Cut") + " · " + n);
-            shell.panels.refreshHeader();
-            reload();
-        });
+        m.add(R.drawable.ic_s2_copy, Tr.t("ui_copy", "Copy") + " (" + n + ")", () -> copyPicked(c, false));
+        m.add(R.drawable.ic_s2_crop_free, Tr.t("ui_cut", "Cut") + " (" + n + ")", () -> copyPicked(c, true));
         m.add(R.drawable.ic_s2_delete, 0xFFFF8A80, Tr.t("delete", "Delete") + " (" + n + ")", () ->
                 Dialogs.confirm(c, Tr.t("delete", "Delete"), n + " · " + Tr.t("areYouSure", "Are you sure?"), Tr.t("delete", "Delete"), () -> {
                     io.execute(() -> {
