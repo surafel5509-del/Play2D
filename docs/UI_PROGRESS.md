@@ -49,14 +49,23 @@ reorder, prefabs, 3D parts); unchanged except the shared styling pass.
 ✅ Project/asset browser (`FilesPanel`): **Copy / Cut / Paste** (real file copy, unique names), **multi-select**
 with batch copy / cut / delete, plus the existing create / import / rename / duplicate / delete / share.
 ✅ Console: one `BuildConsole`, two homes — floating over the work area, or a dock tab (`ConsolePanel`);
-the errors button toggles it; build errors still open the block/Java location on tap.
+the errors button always reaches it (it dims instead of disappearing when nothing failed); build errors still
+open the block/Java location on tap. A dock tab with nothing to report says so instead of being blank.
+✅ Scene view strip shows the **live zoom percentage** (tap it = fit); it folds to zoom-only on a narrow canvas.
+✅ Camera preview is a tools-rail button (3D scenes), next to the other viewport tools.
 
 ## Stage 5 — Existing screens
 
 ✅ Home (`ProjectsHomeView`): palette + surfaces unified with the editor, restrained radii, chips, buttons.
+✅ Project cards: the canvas picture saved on close, else a **preview composed from the project's own first scene**
+(one shared `renderScene()` with the template gallery, libGDX colour rules, y-up→y-down flip, 3D mark in the corner).
+Verified by rendering the same algorithm with Pillow over six examples (`docs/preview-sheet.png`).
+✅ Code editor (`CodeEditorActivity`): bar buttons share the editor's button size / ripple / tooltip, save is a
+44dp target, the layout's greys are painted from the tokens, and the "problems" button now opens the analyzer.
+✅ Animation editor (`AnimationActivity`): containers on the surface token, file rows as cards, coloured action chips.
 ✅ Existing editor dialogs (export, colour picker, dialogs, project settings) already use `Ui` tokens.
-⏳ Remaining native screens to sweep with `S2.*` / `s2_*`: code editor toolbar, block creator, animation editor,
-world builder panels (they use the LibGDX VisUI skin / their own views; the palette already matches).
+⏳ Remaining native screens to sweep with `S2.*` / `s2_*`: block creator, world builder panels and a few dialogs
+built on the LibGDX VisUI skin (the palette already matches, the components are the old ones).
 
 ## Stage 6 — Templates
 
@@ -72,7 +81,17 @@ pan in the viewport (engine), resizable + minimizable dock, scrollable panels, `
 ✅ Remembered workspace: open tabs, selected tab, dock size, dock position, grid / snap state.
 ✅ **Reset layout** restores Elements + Properties.
 
-## Stage 8 — Verification status
+## Stage 8 — Verdict on "every control works"
+
+Swept every native editor surface for dead controls (a click listener with an empty body, a button with no
+listener, a menu item with no action). Found and fixed:
+* `R.id.info` in the code editor — had no listener at all; now opens the analyzer's problem list.
+* the errors button used to hide itself whenever the last build was clean (looked like a dead control).
+* the scene-tools camera-preview button had been moved out of the tool strip and never re-added anywhere.
+
+Remaining empty listeners are `VisualScriptingView`'s canvas/tap surfaces (gesture hosts, by design).
+
+## Stage 9 — Verification status
 
 * Java: all 763 sources parse (`javalang`); every touched call site, resource id and helper checked by script.
 * Resources: every XML well-formed; every `@drawable/@color/@dimen/@style/@string` and `R.*` reference from the
