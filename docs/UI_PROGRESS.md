@@ -46,8 +46,9 @@ errors, **Panels** (opens the dock menu).
 ✅ Hierarchy (`ElementsPanel`) — already complete (nesting, search, visibility, lock, rename, duplicate,
 reorder, prefabs, 3D parts); unchanged except the shared styling pass.
 ✅ Inspector (`PropertiesPanel`) — schema-driven collapsible sections from `map.json` / `map3d.json`; unchanged.
-✅ Project/asset browser (`FilesPanel`): **Copy / Cut / Paste** (real file copy, unique names), **multi-select**
-with batch copy / cut / delete, plus the existing create / import / rename / duplicate / delete / share.
+✅ Project/asset browser (`FilesPanel`): **Copy / Cut / Paste** (real file copy, unique names), **select all / clear**
+in the header, **multi-select** with batch copy / cut / delete, plus the existing create / import / rename /
+duplicate / delete / share. Copy and Cut say how many files they took and reveal the Paste button immediately.
 ✅ Console: one `BuildConsole`, two homes — floating over the work area, or a dock tab (`ConsolePanel`);
 the errors button always reaches it (it dims instead of disappearing when nothing failed); build errors still
 open the block/Java location on tap. A dock tab with nothing to report says so instead of being blank.
