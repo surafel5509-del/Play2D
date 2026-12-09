@@ -89,7 +89,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private ImageView undoBtn, redoBtn, lockBtn;
     private ImageView playBtn, pauseBtn, stopBtn, tabsBtn;
     /** Scene-view strip (zoom / grid / snap), docked at the top edge of the canvas in landscape. */
-    private LinearLayout sceneViewBar, zoomGroup;
+    private LinearLayout sceneViewBar;
+    private TextView zoomLabel;
     private ImageView gridBtn, snapBtn;
     private boolean gamePaused;
     private final ArrayList<ImageView> toolButtons = new ArrayList<>();
@@ -406,7 +407,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         }
         cameraPreview().attach(middle); // inside the canvas area, so the bars never cover it
         // the canvas (the LibGDX view under the shell) always fits the middle
-        middle.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fitCanvas());
+        middle.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            fitCanvas();
+            // the width decides whether the grid/snap pair fits in the view strip
+            if (or - ol != r - l) EditorShell.this.post(this::paintSceneViewBar);
+        });
 
         indexingChip = Ui.text(c, "  " + Tr.t("indexing", "Indexing files...") + "  ", 12, Ui.TEXT_2);
         indexingChip.setBackground(Ui.rounded(0xCC202328, Ui.dp(c, 12), Ui.BORDER, 1));
@@ -1383,10 +1388,17 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         ImageView out = EdIcons.button(c, R.drawable.ic_s2_zoom_out, Tr.t("ui_zoom_out", "Zoom out"), v -> zoomBy(1.2f));
         ImageView in = EdIcons.button(c, R.drawable.ic_s2_zoom_in, Tr.t("ui_zoom_in", "Zoom in"), v -> zoomBy(1f / 1.2f));
         ImageView fit = EdIcons.button(c, R.drawable.ic_s2_fit, Tr.t("ui_zoom_fit", "Fit the scene to the screen"), v -> zoomFit());
-        zoomGroup = Ui.row(c);
+        zoomLabel = Ui.text(c, "", 11, Ui.TEXT_2);
+        zoomLabel.setTypeface(Typeface.MONOSPACE);
+        zoomLabel.setGravity(Gravity.CENTER);
+        zoomLabel.setPadding(Ui.dp(c, 4), 0, Ui.dp(c, 4), 0);
+        zoomLabel.setOnClickListener(v -> zoomFit()); // the percentage is a shortcut back to 100% / fit
+        LinearLayout zoomGroup = Ui.row(c);
+        zoomGroup.setGravity(Gravity.CENTER_VERTICAL);
         zoomGroup.addView(out, iconSlot(c));
-        zoomGroup.addView(fit, iconSlot(c));
+        zoomGroup.addView(zoomLabel, new LinearLayout.LayoutParams(Ui.dp(c, 42), iconSlot(c).height));
         zoomGroup.addView(in, iconSlot(c));
+        zoomGroup.addView(fit, iconSlot(c));
         sceneViewBar.addView(zoomGroup);
 
         gridBtn = EdIcons.button(c, R.drawable.ic_s2_grid, Tr.t("ui_grid", "Show / hide the grid"), v -> toggleGrid());
@@ -1405,24 +1417,31 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             if (zoom == null) return;
             float next = Math.max(0.02f, Math.min(8f, zoom * factor));
             Bridge.gl(() -> Bridge.editor().setScale(next));
+            paintZoomLabel(next);
         });
     }
 
     /** Fit the whole scene (the red logic frame) in the canvas area, never zooming past 1:1. */
+    /**
+     * Fit the scene in the canvas: the camera's visible world size is viewport * zoom, and the canvas shows the
+     * scene 1:1 at zoom 1, so the zoom that fits is scene / canvas (the larger of the two ratios).
+     */
     private void zoomFit() {
         if (middle == null || middle.getWidth() == 0) {
-            Bridge.gl(() -> Bridge.editor().setScale(1f));
+            Bridge.gl(() -> { if (Bridge.editor() != null) Bridge.editor().setScale(1f); });
+            paintZoomLabel(1f);
             return;
         }
-        final int w = middle.getWidth(), h = middle.getHeight();
+        final int w = Math.max(1, middle.getWidth()), h = Math.max(1, middle.getHeight());
         Bridge.query(() -> {
             com.star4droid.star2d.editor.LibgdxEditor ed = Bridge.editor();
             return ed == null ? null : new float[]{ed.getSceneWidth(), ed.getSceneHeight()};
         }, size -> {
             if (size == null) return;
             float fit = Math.max(size[0] / (float) w, size[1] / (float) h);
-            final float zoom = Math.max(0.02f, Math.min(1f, fit * 1.06f));
-            Bridge.gl(() -> Bridge.editor().setScale(zoom));
+            final float zoom = Math.max(0.02f, Math.min(8f, fit * 1.04f));
+            Bridge.gl(() -> { if (Bridge.editor() != null) Bridge.editor().setScale(zoom); });
+            paintZoomLabel(zoom);
         });
     }
 
@@ -1468,12 +1487,31 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     }
 
     /** Reflects the view state (grid / snap / zoom) on the strip after a rebuild or a scene change. */
+    /** The zoom percentage in the view strip ("68%"); the camera zooms out as the number grows. */
+    private void paintZoomLabel(float zoom) {
+        if (zoomLabel == null) return;
+        zoomLabel.setText(Math.round(100f / Math.max(0.01f, zoom)) + "%");
+    }
+
+    /** Reads the camera zoom and shows it (after gestures, a new scene, or a resize). */
+    private void refreshZoomLabel() {
+        if (zoomLabel == null || !Bridge.ready()) return;
+        Bridge.query(() -> {
+            com.star4droid.star2d.editor.LibgdxEditor ed = Bridge.editor();
+            return ed == null ? null : ed.getZoom();
+        }, z -> { if (z != null) paintZoomLabel(z); });
+    }
+
     private void paintSceneViewBar() {
         if (gridBtn == null) return;
+        refreshZoomLabel();
+        // a session on a phone (profile dock) has a narrow canvas: the grid/snap pair folds into nothing there,
+        // the zoom + percentage stay
+        boolean narrow = sceneViewBar != null && sceneViewBar.getWidth() > 0 && sceneViewBar.getWidth() < Ui.dp(activity, 210);
         // the 3D view has no 2D grid: keep the strip to the zoom there
         boolean has3d = Bridge.ready() && editorIs3d();
-        gridBtn.setVisibility(has3d ? GONE : VISIBLE);
-        snapBtn.setVisibility(has3d ? GONE : VISIBLE);
+        gridBtn.setVisibility(has3d || narrow ? GONE : VISIBLE);
+        snapBtn.setVisibility(has3d || narrow ? GONE : VISIBLE);
         boolean gridOn = Ui.prefs(activity).getBoolean("editor_show_grid", true);
         gridBtn.setSelected(gridOn);
         snapBtn.setSelected(Ui.prefs(activity).getBoolean(PREF_SNAP, false));
